@@ -1,34 +1,36 @@
 # PHÂN CÔNG
-## Đề tài: Đánh giá hiệu năng bộ tăng tốc AES-256 trên SoC
+## Đề tài: Đánh giá hiệu năng hệ thống gửi thông báo và mã xác thực OTP bất đồng bộ dựa trên mô hình hàng đợi
 
 ---
 ### CHI TIẾT CÁC THÍ NGHIỆM CẦN TRIỂN KHAI
 
-* **Thí nghiệm 1: Đo Throughput theo Workload để tìm Nominal Capacity, Knee Cap, Usable Cap**
-  * **Mục tiêu**: Đánh giá năng suất hệ thống ($X_{sys}$); mục tiêu chuẩn SMART: $X_{sys} \ge 200 \text{ blk/ms}$.
-  * **Cách đo**: Chia tổng số khối ciphertext hoàn thành cho tổng thời gian mô phỏng (ms).
-  * **Kịch bản**: Giữ phần cứng ở mức baseline ($c_3 = 2 \text{ PEs}, n = 2 \text{ ports}$), quét Workload $\lambda$ từ $100$ đến $450 \text{ blk/ms}$ (bước nhảy 50).
-  * **Đầu ra**: Đồ thị Throughput vs Workload để xác định điểm bão hòa (*Nominal Capacity*).
+> Cấu hình nền (Bảng 6 của `otp_spe_v2.pdf`): $\lambda = 80$ yêu cầu/s, $p = 0.40$, $q = 0.15$, $\tau_{dl} = 300$ ms, $K_1 = 15$, $\mu_1 = 180$, $c_2 = 2$, $\mu_2 = 125$, $c_3 = 4$, $\mu_3 = 30$, $c_4 = 6$, $\mu_4 = 25$. Mọi chỉ số được báo cáo kèm khoảng tin cậy 95% qua nhiều lần lặp độc lập.
 
-* **Thí nghiệm 2: Đo Độ tin cậy (Xác suất chặn $P_B$) theo Số cổng đọc S-box BRAM**
-  * **Mục tiêu**: Đánh giá mức độ nghẽn cổng đọc BRAM; mục tiêu chuẩn SMART: $P_B \le 5\%$.
-  * **Cách đo**: Tỷ lệ giữa số lần PE bị từ chối tra bảng (do hết cổng trống) chia cho tổng số lần yêu cầu tra bảng.
-  * **Kịch bản**: Chạy ở mức tải nặng ($\lambda = 450 \text{ blk/ms}$), quét số cổng đọc $n$ từ $2 \to 3 \to 4 \text{ ports}$ (với $c_3 = 2 \text{ PEs}$).
-  * **Đầu ra**: Đồ thị $P_B$ vs $n$ chứng minh việc tăng số cổng giúp hạ $P_B$ xuống $\le 5\%$.
+* **Thí nghiệm 1: Đo Thông lượng hữu hiệu theo Workload để tìm Nominal Capacity, Knee Cap, Usable Cap**
+  * **Mục tiêu**: Đánh giá năng suất hệ thống ($X_{eff}$, lớp HB) và tỷ lệ phát tin thành công toàn trình ($P_{succ}$, lớp HB).
+  * **Cách đo**: $X_{eff}$ = số yêu cầu hoàn tất đúng hạn chia cho thời gian quan sát; $P_{succ}$ = số yêu cầu hoàn tất đúng hạn chia cho tổng số yêu cầu đến. Kiểm tra $P_{succ} = (1 - P_{loss})(1 - P_{exp})$ và $X_{eff} \approx \lambda P_{succ}$.
+  * **Kịch bản**: Giữ cấu hình nền ($c_4 = 6$ kênh), quét Workload $\lambda$ từ $40$ đến $160$ yêu cầu/s (bước nhảy 20). Giới hạn ổn định lý thuyết của Trạm 4 là $(1-q)c_4\mu_4 = 127.5$ yêu cầu/s.
+  * **Đầu ra**: Đồ thị $X_{eff}$ vs $\lambda$ và $P_{succ}$ vs $\lambda$ để xác định điểm khuỷu (*Knee Capacity*) và điểm bão hòa (*Nominal Capacity*).
+
+* **Thí nghiệm 2: Định cỡ số kênh phát tin $c_4$ theo cường độ tải**
+  * **Mục tiêu**: Xác định $c_4$ nhỏ nhất giữ được tỷ lệ phát tin đúng hạn; đánh giá độ tin cậy về thời hạn ($P_{exp}$, lớp LB) và thời gian đáp ứng ($T_{resp}$, lớp LB).
+  * **Cách đo**: $P_{exp}$ = số yêu cầu quá hạn chia cho số yêu cầu được tiếp nhận; $T_{resp}$ đo trung bình, độ lệch chuẩn và phân vị thứ 95 trên các yêu cầu hoàn tất đúng hạn (đọc cùng $P_{exp}$ vì $T_{resp}$ bị cắt ở $\tau_{dl}$).
+  * **Kịch bản**: Quét $c_4 \in \{4, 5, 6, 7, 8\}$ kênh ở ba mức tải $\lambda \in \{80, 100, 120\}$ yêu cầu/s, các tham số khác giữ ở cấu hình nền.
+  * **Đầu ra**: Đồ thị $P_{exp}$ vs $c_4$ và $T_{resp}$ (trung bình, P95) vs $c_4$ cho từng mức $\lambda$; bảng $c_4$ tối thiểu theo từng mức tải.
 
 * **Thí nghiệm 3: Đo Độ bận (Utilization) của từng thành phần để Xác định Nút thắt cổ chai (Bottleneck)**
-  * **Mục tiêu**: Đánh giá độ bận tài nguyên; mục tiêu chuẩn SMART: $\rho \in [70\%, 80\%]$ (Nominal is Best).
-  * **Cách đo**: Tổng thời gian bận (*busy time*) của từng component chia cho tổng thời gian mô phỏng.
-  * **Kịch bản**: Cố định baseline ($c_3 = 2 \text{ PEs}, n = 2 \text{ ports}$) và ép chạy dưới tải nặng ($\lambda = 450 \text{ blk/ms}$).
-  * **Đầu ra**: Biểu đồ cột Utilization của từng node (`DMA`, `AES PEs`, `S-box BRAM`, `DDR3`, `CPU`). Node có $\rho$ cao nhất chính là **Bottleneck**.
+  * **Mục tiêu**: Đánh giá mức khai thác tài nguyên ($U_i$, lớp NB: $U_i$ thấp là lãng phí, $U_i$ gần 1 làm thời gian chờ tăng phi tuyến).
+  * **Cách đo**: Tổng thời gian bận của các máy chủ tại thành phần $i$ chia cho tổng thời gian khả dụng ($c_i \times$ thời gian mô phỏng). Thời gian phục vụ của yêu cầu bị hủy giữa chừng vẫn được tính vào thời gian bận.
+  * **Kịch bản**: Cố định cấu hình nền ($c_4 = 6$), chạy ở tải nền $\lambda = 80$ và tải cao $\lambda = 120$ yêu cầu/s. So với giá trị giải tích $\rho_i = \lambda_i / (c_i \mu_i)$ với $\lambda_2 = (1+p)\lambda_{eff}$, $\lambda_3 = p\lambda_{eff}$, $\lambda_4 = \lambda_{eff}/(1-q)$.
+  * **Đầu ra**: Biểu đồ cột Utilization của từng trạm (`Cổng tiếp nhận`, `Bộ điều phối`, `Kho hồ sơ`, `Cụm kênh phát tin`). Trạm có $U_i$ cao nhất chính là **Bottleneck**.
 
-* **Thí nghiệm 4: Memory Wall & Non-linear Speedup**
-  * **Lập luận**: Chứng minh việc tăng lõi từ 2 lên 8 PEs sẽ bị nghẽn (speedup cong bẹt) nếu giữ $n=2$, chỉ bứt phá khi $n=4$.
-  * **Kịch bản**: Quét $c_3 \in \{2, 4, 6, 8\}$ ở tải nặng $\lambda = 450$, đối chứng giữa $n = 2$ vs $n = 4$.
+* **Thí nghiệm 4: Phân tích độ nhạy theo $p$, $q$, $\tau_{dl}$, $K_1$**
+  * **Lập luận**: Đánh giá độ nhạy của hệ thống theo tỷ lệ thiếu đệm, tỷ lệ lỗi kết nối, thời hạn sống và dung lượng bộ đệm tiếp nhận; thay đổi lần lượt từng tham số quanh cấu hình nền.
+  * **Kịch bản**: $p \in \{0.2, 0.4, 0.6, 0.8\}$; $q \in \{0.05, 0.15, 0.25, 0.35\}$; $\tau_{dl} \in \{100, 200, 300, 500\}$ ms (ở $\lambda = 80$). Riêng $K_1 \in \{5, 10, 15, 30\}$ được khảo sát ở mức tải cao hơn ($\lambda = 150$, đề xuất) để bộ đệm phát huy tác dụng. Đo $P_{loss}$, $P_{exp}$, $P_{succ}$, $T_{resp}$.
 
-* **Thí nghiệm 5: Ma trận Factorial $2^3$ và Phương sai ANOVA**
-  * **Lập luận**: Định lượng % đóng góp của từng yếu tố và tương tác chéo ($c_3 \times n$) lên từng Metric.
-  * **Kịch bản**: Chạy 8 tổ hợp $(-1, +1)$ của $\lambda, c_3, n$ (theo Bảng 5 trang 17 của `main.pdf`), tính bảng ANOVA.
+* **Thí nghiệm 5: Ma trận Factorial $2^2 r$ và Phương sai ANOVA**
+  * **Lập luận**: Định lượng % đóng góp của từng yếu tố khảo sát và tương tác chéo ($c_4 \times \lambda$) lên từng Metric.
+  * **Kịch bản**: Chạy 4 tổ hợp $(-1, +1)$ của $c_4 \in \{4, 8\}$ và $\lambda \in \{60, 120\}$, mỗi tổ hợp lặp $r$ lần với hạt giống khác nhau, tính bảng ANOVA (gồm phần sai số thực nghiệm).
 
 ---
 
@@ -38,19 +40,21 @@
 
 #### MEMBER 1 — Core Simulation Engine & Mô tả Workload
 * **Công việc**:
-  1. **Lập trình lõi mô phỏng (`apps/aes_soc_simulation.py`)**:
-     - Kế thừa `BkSysLogicalProcess` để viết 5 node hàng đợi:
-       - `CPULogicalProcess`: Sinh request Poisson ($\lambda$), tiếp nhận ngắt khi hoàn tất.
-       - `DMALogicalProcess`: Hàng đợi FIFO $M/M/1/K_2$, forward request vào AES.
-       - `AESAcceleratorLP`: Quản lý $c_3$ PEs song song ($M/M/c_3/K_3$), theo dõi 14 rounds mã hóa, tính Fairness Index $f$.
-       - `SboxBRAMLP`: Quản lý $n$ cổng đọc ($M/M/n/n$), tính số lần từ chối để đo $P_B$.
-       - `DDR3ControllerLP`: Xử lý ghi dữ liệu ($M/M/1$), phát ngắt phần cứng về CPU.
-     - Cài đặt cơ chế đo thời gian bận/rảnh (*busy/idle time*) để tính Utilization ($\rho$).
+  1. **Lập trình lõi mô phỏng (`apps/otp_notification_simulation.py`)**:
+     - Kế thừa `BkSysLogicalProcess` để viết 5 node:
+       - `SourceLP` (Ứng dụng nguồn): Sinh request Poisson ($\lambda$), gán định danh duy nhất, nhận thông báo từ chối / quá hạn.
+       - `GatewayLP` (Trạm 1 – Cổng tiếp nhận): Hàng đợi $M/M/1/K_1$, từ chối khi bộ đệm đầy để đo $P_{loss}$, khởi động bộ đếm thời hạn sống $\tau_{dl}$ khi yêu cầu được nhận.
+       - `DispatcherLP` (Trạm 2 – Bộ điều phối): $c_2$ worker dùng chung một hàng đợi ($M/M/c_2$); lượt thứ nhất kiểm tra đệm (thiếu đệm với xác suất $p$ → gửi truy vấn kèm đối tượng kết quả tương lai, giải phóng worker ngay); lượt thứ hai gắn hồ sơ rồi gửi sang Trạm 4. Mỗi yêu cầu tra cứu tối đa một lần.
+       - `ProfileStoreLP` (Trạm 3 – Kho hồ sơ): $c_3$ kết nối ($M/M/c_3$), trả hồ sơ và đánh thức tác vụ quay lại hàng đợi Trạm 2.
+       - `DeliveryLP` (Trạm 4 – Cụm kênh phát tin): $c_4$ kênh ($M/M/c_4$); lỗi kết nối với xác suất $q$ → xếp lại hàng đợi, thử lại không giới hạn đến khi thành công hoặc hết hạn.
+     - Cài đặt sự kiện hết hạn trong thời gian mô phỏng và các quy tắc hủy hợp tác: rút khỏi bộ đệm (giải phóng chỗ ở Cổng tiếp nhận), yêu cầu đang phục vụ chạy hết lượt rồi bỏ kết quả, hủy đối tượng kết quả tương lai đang chờ, không thử lại yêu cầu đã hủy; sự kiện hết hạn và phát thành công trùng dấu thời gian thì tính là quá hạn.
+     - Thêm cấu hình định tuyến không nhớ ($r = p/(1+p)$) và tùy chọn tắt thời hạn sống để so khớp với mô hình Jackson.
+     - Cài đặt cơ chế đo thời gian bận/rảnh (*busy/idle time*) để tính Utilization ($U_i$), cùng bộ đếm 3 kết cục và $T_{resp}$.
      - Đảm bảo tuân thủ thời gian ảo, **tuyệt đối không dùng `time.sleep()`**.
   2. **Soạn bản nháp Workload Description**:
-     - Viết mô tả chi tiết dòng tải: Khối 128-bit, khóa 256-bit, Poisson $\lambda$, 14 rounds, xác suất $1-p$, thời gian chạy mô phỏng ảo để đạt trạng thái dừng (*steady state*).
+     - Viết mô tả chi tiết dòng tải: tải tổng hợp (không dùng vết thực vì chứa thông tin liên hệ và mã bảo mật), dòng đến Poisson $\lambda$, thời gian phục vụ phân phối mũ $\mu_1$–$\mu_4$, phép thử Bernoulli $p$ và $q$, thời hạn sống $\tau_{dl}$, giá trị nền theo Bảng 6, hạt giống ngẫu nhiên, thời gian khởi động (*warm-up*) và thời gian chạy mô phỏng ảo để đạt trạng thái dừng (*steady state*).
 * **Bàn giao cho Team Design**:
-  - File code `apps/aes_soc_simulation.py` chạy ổn định, có chú thích rõ ràng.
+  - File code `apps/otp_notification_simulation.py` chạy ổn định, có chú thích rõ ràng.
   - File nháp văn bản `Workload_Description.docx` (hoặc markdown) để Team Design đưa vào báo cáo.
 
 ---
@@ -58,15 +62,16 @@
 #### MEMBER 2 — Chạy experiment, visualization & mô tả thí nghiệm
 * **Công việc**:
   1. **Lập trình runner thí nghiệm tự động**:
-     - Viết code tự động chạy **3 thí nghiệm mẫu** (TN1: Throughput vs $\lambda$, TN2: $P_B$ vs $n$, TN3: Utilization Bottleneck).
-     - Viết code chạy tiếp **2 thí nghiệm mở rộng** (TN4: Memory Wall, TN5: Ma trận $2^3$ ANOVA).
+     - Viết code tự động chạy **3 thí nghiệm mẫu** (TN1: $X_{eff}$, $P_{succ}$ vs $\lambda$, TN2: Định cỡ $c_4$, TN3: Utilization Bottleneck).
+     - Viết code chạy tiếp **2 thí nghiệm mở rộng** (TN4: Phân tích độ nhạy $p, q, \tau_{dl}, K_1$, TN5: Ma trận $2^2 r$ ANOVA).
+     - Chạy nhiều lần lặp độc lập cho mỗi cấu hình, tính trung bình và khoảng tin cậy 95%.
      - Trích xuất toàn bộ kết quả đo ra file CSV (`results/experiments_data.csv`).
   2. **Vẽ biểu đồ phân tích (`matplotlib`)**:
-     - Đồ thị đường Throughput vs $\lambda$ (chỉ ra điểm bão hòa).
-     - Đồ thị đường $P_B$ vs Số cổng $n$ (chỉ ra ngưỡng $\le 5\%$).
-     - Biểu đồ cột Utilization của 5 node (chỉ ra Bottleneck).
-     - Đồ thị Speedup khi tăng lõi $c_3$ với 2 mức $n=2$ vs $n=4$.
-     - Bảng ma trận $2^3$ Factorial và kết quả ANOVA.
+     - Đồ thị đường $X_{eff}$ và $P_{succ}$ vs $\lambda$ (chỉ ra điểm khuỷu và điểm bão hòa).
+     - Đồ thị đường $P_{exp}$ và $T_{resp}$ (trung bình, P95) vs Số kênh $c_4$ cho từng mức $\lambda$.
+     - Biểu đồ cột Utilization của 4 trạm (chỉ ra Bottleneck).
+     - Đồ thị độ nhạy của $P_{loss}$, $P_{exp}$, $P_{succ}$ theo $p$, $q$, $\tau_{dl}$, $K_1$.
+     - Bảng ma trận $2^2 r$ Factorial và kết quả ANOVA.
   3. **Soạn bản nháp Experiment Description**:
      - Mô tả mục đích, biến số thay đổi, chỉ số đo và nhận xét ngắn gọn kết quả cho từng thí nghiệm.
 * **Bàn giao cho Team Design**:
@@ -78,11 +83,13 @@
 
 #### MEMBER 3 — Model Validation, Sơ đồ Kỹ thuật & User Manual
 * **Khối lượng công việc**:
-  1. **Thực hiện phần Xác thực mô hình (Model Validation)**:
-     - Lập trình hoặc cấu hình kịch bản cơ sở ($c_3=1, n=\infty \approx$ hàng đợi $M/M/1$).
-     - Tính toán giá trị lý thuyết theo công thức giải tích Kleinrock: $W = \frac{1}{\mu - \lambda}$.
-     - Chạy mô phỏng, lập bảng so sánh giá trị mô phỏng vs lý thuyết, tính sai số tương đối (**Relative Error** $\le 5\%$).
-     - Soạn văn bản giải thích ngắn gọn chứng minh mô hình mô phỏng phản ánh đúng lý thuyết toán học.
+  1. **Thực hiện phần Kiểm chứng và Kiểm định mô hình (Verification & Validation)**:
+     - Kiểm chứng tất định (phải khớp tuyệt đối): trace hàng đợi sự kiện (thời gian mô phỏng không giảm, sự kiện cùng dấu thời gian xử lý theo thứ tự đưa vào, lộ trình đúng đặc tả); chạy một yêu cầu với thời gian phục vụ hằng số rồi so với tổng tính tay; kịch bản tính tay cho từng nhánh hủy; bảo toàn số lượng (yêu cầu đến = tổng 3 kết cục + yêu cầu còn trong hệ thống).
+     - Kiểm chứng thống kê (khoảng tin cậy 95%): sáu hàng đợi đơn $M/M/1$, $M/M/1/K$, $M/M/\infty$, $M/M/n/n$, $M/M/c$, $M/M/c/K$; định luật Little tại từng trạm.
+     - Tính giá trị giải tích: $P_{loss}$, $W_1$ theo $M/M/1/K_1$; $W_2, W_3, W_4$ theo Erlang C; $E[T_{resp}] = W_1 + (1+p)W_2 + pW_3 + W_4/(1-q)$.
+     - Chạy cấu hình định tuyến không nhớ, không áp thời hạn sống, lập bảng so sánh mô phỏng vs lý thuyết, tính sai số tương đối: $P_{loss}$, $W_1$, mọi $U_i$ ở mọi mức tải; $W_2, W_3, W_4$, $E[T_{resp}]$ chỉ ở các cấu hình có $P_{loss} < 1\%$; và $X_{eff} \approx \lambda P_{succ}$.
+     - Kiểm định với định tuyến thực (tra cứu tối đa một lần, không áp thời hạn sống): $U_i$ mô phỏng phải chứa giá trị giải tích trong khoảng tin cậy 95%, định lượng sai lệch của $E[T_{resp}]$; kiểm tra tính hợp lý của đầu ra ($X_{eff} \le \hat{\lambda}$, $T_{resp}$ và $P_{exp}$ không giảm có ý nghĩa thống kê khi tải tăng).
+     - Soạn văn bản giải thích ngắn gọn chứng minh mô hình mô phỏng phản ánh đúng lý thuyết toán học và nêu các hạn chế (giả định Poisson, phân phối mũ, hàng đợi đủ lớn tại Trạm 2–4).
   2. **Vẽ Sơ đồ Kỹ thuật (Diagrams)**:
      - **Simulation Architecture Diagram**: Sơ đồ thể hiện kiến trúc phần mềm mô phỏng (tầng Core Engine kết nối với các LPs của Member 1).
      - **Class Diagram**: Sơ đồ lớp UML chi tiết thuộc tính, phương thức và quan hệ kế thừa/phụ thuộc khớp chuẩn với code của Member 1.
@@ -100,9 +107,9 @@
 
 | Thành viên | Hạng mục công việc kỹ thuật | Sản phẩm bàn giao cho Team Design |
 | :--- | :--- | :--- |
-| **MEMBER 1** | - Lập trình Core Simulation 5 node LPs<br>- Soạn bản nháp Workload Description | - File `aes_soc_simulation.py`<br>- Bản nháp `Workload_Description` |
+| **MEMBER 1** | - Lập trình Core Simulation 5 node LPs (Nguồn + 4 trạm)<br>- Cài đặt thời hạn sống và quy tắc hủy<br>- Soạn bản nháp Workload Description | - File `otp_notification_simulation.py`<br>- Bản nháp `Workload_Description` |
 | **MEMBER 2** | - Lập trình runner chạy 5 thí nghiệm<br>- Xuất số liệu CSV & vẽ toàn bộ đồ thị<br>- Soạn bản nháp Experiment Description | - File `run_experiments.py`<br>- Thư mục ảnh biểu đồ (`.png`)<br>- Bản nháp `Experiments_Description` |
-| **MEMBER 3** | - Thực hiện Model Validation ($M/M/1$ vs Sim)<br>- Vẽ Sơ đồ Architecture & Class Diagram<br>- Soạn bản nháp User Manual | - Bảng số liệu & bài viết `Validation`<br>- 2 ảnh sơ đồ kỹ thuật<br>- Bản nháp `User_Manual` |
+| **MEMBER 3** | - Kiểm chứng & kiểm định mô hình (Jackson / Erlang C vs Sim)<br>- Vẽ Sơ đồ Architecture & Class Diagram<br>- Soạn bản nháp User Manual | - Bảng số liệu & bài viết `Validation`<br>- 2 ảnh sơ đồ kỹ thuật<br>- Bản nháp `User_Manual` |
 
 ---
 
