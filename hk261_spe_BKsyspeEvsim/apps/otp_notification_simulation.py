@@ -5,7 +5,7 @@
 # personal permission to use and modify the Licensed Source Code
 # for the sole purpose of studying while attending the course CO3007.
 #
-# OTP / Notification Asynchronous Queueing Simulation (Member 1)
+# OTP / Notification Asynchronous Queueing Simulation
 #
 """
 Asynchronous OTP and Notification Queueing System Simulation.
