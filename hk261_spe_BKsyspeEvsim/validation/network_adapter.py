@@ -38,7 +38,7 @@ def run(cfg, seed, warmup, end, use_ttl=True, memoryless=False, deterministic=Fa
         "n_rej": r["n_rej"],
         "n_exp": r["n_exp"],
         "n_done": r["n_done"],
-       
+        # Huy đếm cả yêu cầu đến trước warmup; ở đây chỉ đếm yêu cầu trong cửa sổ đo
         "n_in_sys": sum(1 for q in reqs if q["t_arr"] >= warmup and q["outcome"] == "alive"),
         "tresp": r["tresp"],
         "reqs": reqs,
@@ -75,9 +75,10 @@ def finished_rates(res):
     if n == 0:
         return {"n_fin": 0, "Psucc": float("nan"), "Ploss": float("nan"), "Pexp": float("nan")}
     k = {o: sum(1 for q in fin if q["outcome"] == o) for o in ("done", "rejected", "expired")}
+    n_acc = n - k["rejected"]
     return {
         "n_fin": n,
         "Psucc": k["done"] / n,
         "Ploss": k["rejected"] / n,
-        "Pexp": k["expired"] / n,
+        "Pexp": k["expired"] / n_acc if n_acc else 0.0,
     }
