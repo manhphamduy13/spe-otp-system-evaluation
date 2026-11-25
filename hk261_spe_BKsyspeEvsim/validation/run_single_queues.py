@@ -31,7 +31,6 @@ METRICS = ("Ploss", "L", "W", "U")
 
 
 def binned(n_log, end, dt=1.0):
-    # đổi các mốc (t, n) thành số khách trung bình trong từng khoảng dt
     nb = int(end / dt)
     out = np.zeros(nb)
     prev_t, prev_n = 0.0, 0
