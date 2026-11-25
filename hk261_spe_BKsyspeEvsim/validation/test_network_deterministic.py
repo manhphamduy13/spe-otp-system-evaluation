@@ -120,7 +120,6 @@ def test_routes_poisson(poisson_run):
     for q in res["reqs"]:
         path = " ".join(map(str, r.get(q["rid"], [])))
         if q["outcome"] == "done":
-            # định tuyến thật: tra cứu tối đa 1 lần
             assert re.fullmatch(r"1 2( 3 2)? 4", path), (q["rid"], path)
             assert path.count("3") == q["n_query"]
         elif q["outcome"] == "rejected":
