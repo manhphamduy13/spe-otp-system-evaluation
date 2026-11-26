@@ -12,7 +12,7 @@ def run_simulation(**cfg):
         lam=cfg["lam"],
         p=cfg["p"],
         q=cfg["q"],
-        tau_dl=cfg["tau_dl"] / 1000.0,  # ms -> s
+        tau_dl=cfg["tau_dl"] / 1000.0,
         k1=int(cfg["K1"]),
         mu1=cfg["mu1"],
         c2=int(cfg["c2"]),
@@ -32,7 +32,7 @@ def run_simulation(**cfg):
         "P_succ": res["Psucc"],
         "P_loss": res["Ploss"],
         "P_exp": res["Pexp"],
-        "T_resp_mean": tresp["mean"] * 1000.0,  # s -> ms
+        "T_resp_mean": tresp["mean"] * 1000.0,
         "T_resp_std": tresp["std"] * 1000.0,
         "T_resp_p95": tresp["p95"] * 1000.0,
         "U1": res["U1"],
@@ -42,13 +42,12 @@ def run_simulation(**cfg):
     }
 
 
-# Baseline configuration (Table 6, otp_spe_v2.pdf)
 BASE_CONFIG = {
-    "lam": 80.0,       # arrival rate (req/s)
-    "p": 0.40,         # cache miss probability
-    "q": 0.15,         # connection failure probability
-    "tau_dl": 300.0,   # message lifetime (ms)
-    "K1": 15,          # gateway capacity
+    "lam": 80.0,
+    "p": 0.40,
+    "q": 0.15,
+    "tau_dl": 300.0,
+    "K1": 15,
     "mu1": 180.0,
     "c2": 2,
     "mu2": 125.0,
@@ -74,7 +73,6 @@ METRICS = [
     "U4",
 ]
 
-# Two-sided t-critical values for 95% CI (df = 1..30)
 T_TABLE_95 = {
     1: 12.706, 2: 4.303, 3: 3.182, 4: 2.776, 5: 2.571,
     6: 2.447, 7: 2.365, 8: 2.306, 9: 2.262, 10: 2.228,
