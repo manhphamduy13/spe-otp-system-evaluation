@@ -1,11 +1,5 @@
-# Copyright (C) 2026 pdnguyen of HCMC University of Technology VNU-HCM
 #
-# BKsyspeEvsim release
-# Source Code License Grant: The authors hereby grant to Licensee
-# personal permission to use and modify the Licensed Source Code
-# for the sole purpose of studying while attending the course CO3007.
-#
-# OTP / Notification Asynchronous Queueing Simulation
+# OTP Asynchronous Queueing Simulation 
 #
 """
 Asynchronous OTP and Notification Queueing System Simulation.
@@ -38,9 +32,8 @@ from bkitevsim.core import (
 
 logger = logging.getLogger(__name__)
 
-
+"""Discrete events."""
 class OtpEventType(str, Enum):
-    """Discrete event types exchanged across the five Logical Processes."""
 
     WARMUP_DONE = "WARMUP_DONE"
     NEXT_ARRIVAL = "NEXT_ARRIVAL"
@@ -55,19 +48,17 @@ class OtpEventType(str, Enum):
     DELIVERY_SERVICE_DONE = "DELIVERY_SERVICE_DONE"
     DELIVERY_RETRY = "DELIVERY_RETRY"
 
-
+"""Request states."""
 class RequestState(str, Enum):
-    """Request lifecycle state carried directly on Req inside Event.payload."""
 
     ALIVE = "alive"
     DONE = "done"
     EXPIRED = "expired"
     REJECTED = "rejected"
 
-
+"""Workload and experiment configuration illustrated in Table 6 pdf."""
 @dataclass
 class NetworkConfig:
-    """Workload and experiment configuration (Table 6 defaults + diagram options)."""
 
     lam: float = 80.0
     p: float = 0.40
@@ -94,10 +85,9 @@ class NetworkConfig:
     def end_time(self) -> float:
         return self.end
 
-
+"""Request object passed by reference inside Event.payload."""
 @dataclass
 class Req:
-    """Request object passed by reference inside Event.payload (never copied)."""
 
     rid: int
     t_arr: float
@@ -118,9 +108,8 @@ class Req:
     def is_alive(self) -> bool:
         return self.state == RequestState.ALIVE
 
-
+"""Future representing an asynchronous ProfileStore query for a Req."""
 class ProfileLookupFuture:
-    """Future representing an asynchronous ProfileStore query for a Req."""
 
     def __init__(self, req: Req):
         self.req = req
@@ -141,10 +130,9 @@ class ProfileLookupFuture:
         self.cancelled = True
         return True
 
-
+    """Per-station queueing statistics via the post-warmup measurement."""
 @dataclass
 class StationStats:
-    """Per-station queueing statistics over the post-warmup measurement window."""
 
     busy_time: float = 0.0
     area_n: float = 0.0
@@ -153,9 +141,9 @@ class StationStats:
     last_area_t: float = 0.0
     initialized_at_warmup: bool = False
 
-
+"""Base helper for warm-up reset, station area_n integration, and cancellation."""
 class _BaseOtpLP(BkSysLogicalProcess):
-    """Base helper providing scheduled warm-up reset, station area_n integration, and cancellation hook."""
+
 
     def __init__(self, lp_id: int, cfg: NetworkConfig, rng: random.Random):
         super().__init__(lp_id, BkSysLogicalProcessState())
@@ -181,12 +169,12 @@ class _BaseOtpLP(BkSysLogicalProcess):
     def initialize(self) -> None:
         self._schedule_warmup_done()
 
-    def cancel_request(self, req: Req) -> None:
+    def cancel_request(self, req: Req, now: float) -> None:
         pass
 
     def _sample_exp(self, rate: float) -> float:
         if rate <= 0.0:
-            raise ValueError("Service/arrival rate must be positive")
+            raise ValueError("Arrival rate must be positive")
         if self.cfg.deterministic:
             return 1.0 / rate
         u = self.rng.random()
@@ -240,9 +228,8 @@ class _BaseOtpLP(BkSysLogicalProcess):
                 st.sum_sojourn += exit_t - req._station_enter_t
             req._station_enter_t = None
 
-
+"""LP 0: Generates Poisson or fixed arrival stream and records n_arr, n_rej, n_exp."""
 class SourceLP(_BaseOtpLP):
-    """LP 0: Generates Poisson or fixed arrival stream and records n_arr, n_rej, n_exp."""
 
     def __init__(self, lp_id: int, cfg: NetworkConfig, rng: random.Random, gateway_id: int = 1):
         super().__init__(lp_id, cfg, rng)
@@ -350,9 +337,8 @@ class SourceLP(_BaseOtpLP):
             "total_generated": len(self.all_reqs),
         }
 
-
+"""LP 1: Station 1 M/M/1/K1 admission, timeout scheduling, and cooperative cancellation."""
 class GatewayLP(_BaseOtpLP):
-    """LP 1: Station 1 M/M/1/K1 admission, timeout scheduling, and cooperative cancellation."""
 
     def __init__(
         self,
@@ -384,11 +370,11 @@ class GatewayLP(_BaseOtpLP):
         except ValueError:
             return False
 
-    def cancel_request(self, req: Req) -> None:
+    def cancel_request(self, req: Req, now: float) -> None:
         """Called directly on the LP currently holding req when timeout triggers."""
         removed = self._remove_from_queue(req)
         if removed:
-            self._record_sojourn(self.stats, req, self.local_virt_time)
+            self._record_sojourn(self.stats, req, now)#)
 
     def handle_event(self, event: Event) -> None:
         now = event.timestamp
@@ -480,7 +466,7 @@ class GatewayLP(_BaseOtpLP):
             if self.sim is not None:
                 holder = self.sim.get_lp(holder_id)
                 if holder is not None and hasattr(holder, "cancel_request"):
-                    holder.cancel_request(req)
+                    holder.cancel_request(req, now)
             self.send_event(
                 Event(
                     timestamp=now,
@@ -533,9 +519,8 @@ class _DispatchItem:
     req: Req
     pass_num: int
 
-
+"""LP 2: Station 2 M/M/c2 shared queue, first/second pass, Future & immediate worker release."""
 class DispatcherLP(_BaseOtpLP):
-    """LP 2: Station 2 M/M/c2 shared queue, first/second pass, Future & immediate worker release."""
 
     def __init__(
         self,
@@ -566,7 +551,8 @@ class DispatcherLP(_BaseOtpLP):
                 return i
         return None
 
-    def cancel_request(self, req: Req) -> None:
+    def cancel_request(self, req: Req, now: float) -> None:
+        self._accumulate_area(self.stats, self._n_in_station, now)
         self.queue = deque(item for item in self.queue if item.req is not req)
         fut = self.futures.get(req.rid)
         if fut is not None:
@@ -639,6 +625,7 @@ class DispatcherLP(_BaseOtpLP):
             self._forward_delivery(req, now)
 
     def _send_profile_query(self, req: Req, now: float) -> None:
+        self._record_sojourn(self.stats, req, now)
         req.queried = True
         req.query_count += 1
         req.in_flight_profile = True
@@ -731,9 +718,8 @@ class DispatcherLP(_BaseOtpLP):
             "sum_sojourn": self.stats.sum_sojourn,
         }
 
-
+"""LP 3: Station 3 M/M/c3 connection pool returning profiles and waking Dispatcher."""
 class ProfileStoreLP(_BaseOtpLP):
-    """LP 3: Station 3 M/M/c3 connection pool returning profiles and waking Dispatcher."""
 
     def __init__(
         self,
@@ -761,7 +747,8 @@ class ProfileStoreLP(_BaseOtpLP):
                 return i
         return None
 
-    def cancel_request(self, req: Req) -> None:
+    def cancel_request(self, req: Req, now: float) -> None:
+        self._accumulate_area(self.stats, self._n_in_station, now)
         self.queue = deque(r for r in self.queue if r is not req)
 
     def _start_conn(self, conn_idx: int, req: Req, now: float) -> None:
@@ -847,9 +834,8 @@ class ProfileStoreLP(_BaseOtpLP):
             "sum_sojourn": self.stats.sum_sojourn,
         }
 
-
+"""LP 4: Station 4 M/M/c4 delivery channels with failure q, retry, n_done, and tresp."""
 class DeliveryLP(_BaseOtpLP):
-    """LP 4: Station 4 M/M/c4 delivery channels with failure q, retry, n_done, and tresp."""
 
     def __init__(self, lp_id: int, cfg: NetworkConfig, rng: random.Random):
         super().__init__(lp_id, cfg, rng)
@@ -874,7 +860,8 @@ class DeliveryLP(_BaseOtpLP):
                 return i
         return None
 
-    def cancel_request(self, req: Req) -> None:
+    def cancel_request(self, req: Req, now: float) -> None:
+        self._accumulate_area(self.stats, self._n_in_station, now)
         self.queue = deque(r for r in self.queue if r is not req)
 
     def _start_ch(self, ch_idx: int, req: Req, now: float) -> None:
@@ -988,7 +975,7 @@ def _percentile(values: List[float], pct: float) -> float:
 def run_network(cfg: Optional[NetworkConfig] = None) -> Dict[str, Any]:
     """Run one simulation experiment with LP IDs 0..4 and return summary + detailed dicts."""
     config = cfg or NetworkConfig()
-    rng = random.Random(config.seed)
+    #rng = random.Random(config.seed)
     obs_w = max(0.0, config.end - config.warmup)
     bucket_w = max(1e-6, config.end / 1000.0) if config.end > 0 else 1.0
 
@@ -1008,22 +995,19 @@ def run_network(cfg: Optional[NetworkConfig] = None) -> Dict[str, Any]:
         },
     )
 
-    src: SourceLP = sim.create_lp(0, "SourceLP", cfg=config, rng=rng, gateway_id=1)
-    gw: GatewayLP = sim.create_lp(1, "GatewayLP", cfg=config, rng=rng, source_id=0, dispatcher_id=2)
+    src: SourceLP = sim.create_lp(0, "SourceLP", cfg=config, rng=random.Random(config.seed * 1000), gateway_id=1)
+    gw: GatewayLP = sim.create_lp(1, "GatewayLP", cfg=config, rng=random.Random(config.seed * 1000 + 1), source_id=0, dispatcher_id=2)
     disp: DispatcherLP = sim.create_lp(
-        2, "DispatcherLP", cfg=config, rng=rng, profile_id=3, delivery_id=4
+        2, "DispatcherLP", cfg=config, rng=random.Random(config.seed * 1000 + 2), profile_id=3, delivery_id=4
     )
-    prof: ProfileStoreLP = sim.create_lp(3, "ProfileStoreLP", cfg=config, rng=rng, dispatcher_id=2)
-    deliv: DeliveryLP = sim.create_lp(4, "DeliveryLP", cfg=config, rng=rng)
+    prof: ProfileStoreLP = sim.create_lp(3, "ProfileStoreLP", cfg=config, rng=random.Random(config.seed * 1000 + 3), dispatcher_id=2)
+    deliv: DeliveryLP = sim.create_lp(4, "DeliveryLP", cfg=config, rng=random.Random(config.seed * 1000 + 4))
 
     lps = (src, gw, disp, prof, deliv)
     for lp in lps:
         lp.sim = sim
 
     sim.run()
-
-    for lp in lps:
-        lp.finalize()
 
     s_src = src.get_statistics()
     s_gw = gw.get_statistics()
