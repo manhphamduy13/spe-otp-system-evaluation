@@ -136,19 +136,38 @@ Lưu thành file `.py` trong `hk261_spe_BKsyspeEvsim` rồi chạy `python ten_f
 
 Giữ `end / 1000 ≤ bucket_width` của LadderQueue: code đã tự đặt `bucket_width = end / 1000`, chỉ cần chú ý nếu tự viết mô phỏng khác trên bkitevsim (chạy quá `1024 × bucket_width` thì thứ tự sự kiện sai mà không báo lỗi).
 
-## 5. Chạy các thí nghiệm TN1–TN5 **[CHỜ MEMBER 2]**
-
-Lệnh chạy dự kiến:
+## 5. Chạy các thí nghiệm TN1–TN5
 
 ```
-python -m apps.run_experiments
+python -m apps.run_experiments --reps 10
 ```
 
-Cần điền khi có code: cách chọn từng thí nghiệm, thời gian chạy ước tính, vị trí file CSV kết quả.
+Chạy 44 cấu hình (TN1–TN5), mất khoảng 4–5 phút trên máy 8 nhân.
 
-## 6. Vẽ lại biểu đồ **[CHỜ MEMBER 2]**
+| Tham số | Mặc định | Ý nghĩa |
+|---|---|---|
+| `--reps R` | 10 | Số lần lặp mỗi cấu hình |
+| `--seed S` | 42 | Seed gốc |
+| `--exp E` | `all` | Chọn thí nghiệm (`all`, `1`–`5`) |
+| `--out PATH` | `results/experiments_data.csv` | File CSV kết quả TN1–TN5 |
+| `--anova-out PATH` | `results/anova_results.csv` | File CSV bảng ANOVA (khi chạy `all` hoặc `5`) |
+| `--workers W` | số nhân CPU | Số tiến trình song song |
 
-Cần điền: lệnh vẽ lại biểu đồ từ CSV có sẵn mà không chạy lại mô phỏng, thư mục ảnh đầu ra.
+Chạy riêng một thí nghiệm: `python -m apps.run_experiments --exp 2 --reps 15`.
+
+## 6. Vẽ lại biểu đồ
+
+```
+python -m apps.plot_experiments
+```
+
+Tạo 5 file ảnh trong `results/plots/` (`tn1_workload_sweep.png`, `tn2_c4_sizing.png`, `tn3_utilization.png`, `tn4_sensitivity.png`, `tn5_anova.png`) từ CSV có sẵn.
+
+| Tham số | Mặc định | Ý nghĩa |
+|---|---|---|
+| `--data PATH` | `results/experiments_data.csv` | File CSV số liệu |
+| `--anova PATH` | `results/anova_results.csv` | File CSV ANOVA |
+| `--out-dir DIR` | `results/plots` | Thư mục lưu ảnh |
 
 ## 7. Chạy bộ kiểm chứng (Member 3)
 
