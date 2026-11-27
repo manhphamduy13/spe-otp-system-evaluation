@@ -10,7 +10,7 @@ Tài liệu tóm tắt thiết lập, bảng số liệu và nhận xét cho 5 t
 
 - **Mục tiêu**: Đánh giá thông lượng hữu hiệu $X_{eff}$ và tỷ lệ phát tin thành công toàn trình $P_{succ}$ khi tải tăng; xác định điểm khuỷu (*Knee Capacity*) và điểm bão hòa (*Nominal Capacity*).
 - **Biến thay đổi**: $\lambda \in \{40, 60, 80, 100, 120, 140, 160\}$ req/s; các tham số khác giữ ở cấu hình nền ($c_4 = 6$, giới hạn ổn định lý thuyết của Trạm 4 là $(1 - q)c_4\mu_4 = 127.5$ req/s).
-- **Biểu đồ**: `hk261_spe_BKsyspeEvsim/results/plots/tn1_workload_sweep.png`.
+- **Biểu đồ**: `hk261_spe_BKsyspeEvsim/results/plots/exp1_workload_sweep.png`.
 
 | $\lambda$ (req/s) | $X_{eff}$ (req/s) | $P_{succ}$ (%) | $P_{loss}$ (%) | $P_{exp}$ (%) | $T_{resp}$ mean (ms) | $T_{resp}$ P95 (ms) |
 |---:|---:|---:|---:|---:|---:|---:|
@@ -34,7 +34,7 @@ Tài liệu tóm tắt thiết lập, bảng số liệu và nhận xét cho 5 t
 
 - **Mục tiêu**: Tìm số kênh $c_4$ tối thiểu theo từng mức tải để kiểm soát tỷ lệ quá hạn $P_{exp}$ và thời gian đáp ứng $T_{resp}$.
 - **Biến thay đổi**: $c_4 \in \{4, 5, 6, 7, 8\}$ ở 3 mức tải $\lambda \in \{80, 100, 120\}$ req/s.
-- **Biểu đồ**: `hk261_spe_BKsyspeEvsim/results/plots/tn2_c4_sizing.png`.
+- **Biểu đồ**: `hk261_spe_BKsyspeEvsim/results/plots/exp2_c4_sizing.png`.
 
 | $\lambda$ (req/s) | $c_4$ | $P_{exp}$ (%) | $P_{succ}$ (%) | $T_{resp}$ mean (ms) | $T_{resp}$ P95 (ms) |
 |---:|---:|---:|---:|---:|---:|
@@ -63,7 +63,7 @@ Tài liệu tóm tắt thiết lập, bảng số liệu và nhận xét cho 5 t
 ## Thí nghiệm 3: Đo Utilization từng trạm và xác định Bottleneck
 
 - **Mục tiêu**: So sánh hiệu suất sử dụng $U_1$–$U_4$ để xác định trạm nghẽn cổ chai ở tải nền ($\lambda = 80$) và tải cao ($\lambda = 120$).
-- **Biểu đồ**: `hk261_spe_BKsyspeEvsim/results/plots/tn3_utilization.png`.
+- **Biểu đồ**: `hk261_spe_BKsyspeEvsim/results/plots/exp3_utilization.png`.
 
 | $\lambda$ (req/s) | $U_1$ Cổng tiếp nhận (%) | $U_2$ Bộ điều phối (%) | $U_3$ Kho hồ sơ (%) | $U_4$ Cụm kênh phát (%) |
 |---:|---:|---:|---:|---:|
@@ -80,7 +80,7 @@ Tài liệu tóm tắt thiết lập, bảng số liệu và nhận xét cho 5 t
 ## Thí nghiệm 4: Phân tích độ nhạy theo $p$, $q$, $\tau_{dl}$, $K_1$
 
 - **Mục tiêu**: Đánh giá độ nhạy của $P_{loss}$, $P_{exp}$, $P_{succ}$ và $T_{resp}$ khi thay đổi lần lượt từng tham số quanh cấu hình nền ($p, q, \tau_{dl}$ tại $\lambda = 80$; $K_1$ tại $\lambda = 150$).
-- **Biểu đồ**: `hk261_spe_BKsyspeEvsim/results/plots/tn4_sensitivity.png`.
+- **Biểu đồ**: `hk261_spe_BKsyspeEvsim/results/plots/exp4_sensitivity.png`.
 
 | Tham số | Giá trị | $P_{loss}$ (%) | $P_{exp}$ (%) | $P_{succ}$ (%) | $T_{resp}$ mean (ms) |
 |---|---:|---:|---:|---:|---:|
@@ -112,7 +112,7 @@ Tài liệu tóm tắt thiết lập, bảng số liệu và nhận xét cho 5 t
 ## Thí nghiệm 5: Thiết kế Factorial $2^2 r$ và phân tích ANOVA
 
 - **Mục tiêu**: Định lượng % đóng góp phương sai của số kênh $c_4 \in \{4, 8\}$, tốc độ đến $\lambda \in \{60, 120\}$ req/s và tương tác $c_4 \times \lambda$ với $r = 10$ lần lặp mỗi ô.
-- **Biểu đồ**: `hk261_spe_BKsyspeEvsim/results/plots/tn5_anova.png` (dữ liệu từ `anova_results.csv`).
+- **Biểu đồ**: `hk261_spe_BKsyspeEvsim/results/plots/exp5_anova.png` (dữ liệu từ `anova_results.csv`).
 
 **Kết quả 4 tổ hợp $(c_4, \lambda)$**:
 

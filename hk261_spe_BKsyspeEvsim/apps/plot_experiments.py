@@ -2,6 +2,7 @@ import argparse
 import csv
 import os
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
@@ -19,8 +20,8 @@ def to_float(row, key):
     return float(row[key])
 
 
-def plot_tn1(rows, out_dir):
-    data = [r for r in rows if r["experiment"] == "TN1_workload_sweep"]
+def plot_exp1(rows, out_dir):
+    data = [r for r in rows if r["experiment"] == "Exp1_workload_sweep"]
     if not data:
         return
     data.sort(key=lambda r: to_float(r, "lam"))
@@ -34,15 +35,29 @@ def plot_tn1(rows, out_dir):
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11, 4.5))
 
     ax1.errorbar(x, xeff, yerr=xeff_ci, marker="o", capsize=3, label="X_eff")
-    ax1.axvline(127.5, color="red", linestyle="--", linewidth=1, label="Station 4 Stability Limit (127.5 req/s)")
+    ax1.axvline(
+        127.5,
+        color="red",
+        linestyle="--",
+        linewidth=1,
+        label="Station 4 Stability Limit (127.5 req/s)",
+    )
     ax1.set_title("Exp 1: Effective Throughput vs. Arrival Rate")
     ax1.set_xlabel("Arrival Rate lambda (req/s)")
     ax1.set_ylabel("Effective Throughput X_eff (req/s)")
     ax1.grid(True, linestyle=":", alpha=0.6)
     ax1.legend()
 
-    ax2.errorbar(x, psucc, yerr=psucc_ci, marker="s", color="green", capsize=3, label="P_succ")
-    ax2.axvline(127.5, color="red", linestyle="--", linewidth=1, label="Station 4 Stability Limit (127.5 req/s)")
+    ax2.errorbar(
+        x, psucc, yerr=psucc_ci, marker="s", color="green", capsize=3, label="P_succ"
+    )
+    ax2.axvline(
+        127.5,
+        color="red",
+        linestyle="--",
+        linewidth=1,
+        label="Station 4 Stability Limit (127.5 req/s)",
+    )
     ax2.set_title("Exp 1: End-to-End Success Rate vs. Arrival Rate")
     ax2.set_xlabel("Arrival Rate lambda (req/s)")
     ax2.set_ylabel("Success Rate P_succ (%)")
@@ -51,14 +66,14 @@ def plot_tn1(rows, out_dir):
     ax2.legend()
 
     plt.tight_layout()
-    out_path = os.path.join(out_dir, "tn1_workload_sweep.png")
+    out_path = os.path.join(out_dir, "exp1_workload_sweep.png")
     plt.savefig(out_path, dpi=200)
     plt.close(fig)
     print(f"Saved {out_path}")
 
 
-def plot_tn2(rows, out_dir):
-    data = [r for r in rows if r["experiment"] == "TN2_c4_sizing"]
+def plot_exp2(rows, out_dir):
+    data = [r for r in rows if r["experiment"] == "Exp2_c4_sizing"]
     if not data:
         return
 
@@ -74,9 +89,18 @@ def plot_tn2(rows, out_dir):
         t_mean = [to_float(r, "T_resp_mean_mean") for r in sub]
         t_p95 = [to_float(r, "T_resp_p95_mean") for r in sub]
 
-        ax1.errorbar(c4_vals, pexp, yerr=pexp_ci, marker="o", capsize=3, label=f"lam={lam}")
+        ax1.errorbar(
+            c4_vals, pexp, yerr=pexp_ci, marker="o", capsize=3, label=f"lam={lam}"
+        )
         line = ax2.plot(c4_vals, t_mean, marker="o", label=f"Mean (lam={lam})")[0]
-        ax2.plot(c4_vals, t_p95, marker="^", linestyle="--", color=line.get_color(), label=f"P95 (lam={lam})")
+        ax2.plot(
+            c4_vals,
+            t_p95,
+            marker="^",
+            linestyle="--",
+            color=line.get_color(),
+            label=f"P95 (lam={lam})",
+        )
 
     ax1.set_title("Exp 2: Expiration Rate (P_exp) vs. Delivery Channels (c4)")
     ax1.set_xlabel("Delivery Channels c4")
@@ -94,20 +118,25 @@ def plot_tn2(rows, out_dir):
     ax2.legend(fontsize=8)
 
     plt.tight_layout()
-    out_path = os.path.join(out_dir, "tn2_c4_sizing.png")
+    out_path = os.path.join(out_dir, "exp2_c4_sizing.png")
     plt.savefig(out_path, dpi=200)
     plt.close(fig)
     print(f"Saved {out_path}")
 
 
-def plot_tn3(rows, out_dir):
-    data = [r for r in rows if r["experiment"] == "TN3_utilization"]
+def plot_exp3(rows, out_dir):
+    data = [r for r in rows if r["experiment"] == "Exp3_utilization"]
     if not data:
         return
     data.sort(key=lambda r: to_float(r, "lam"))
 
     stations = ["U1", "U2", "U3", "U4"]
-    labels = ["Station 1\n(Gateway)", "Station 2\n(Dispatcher)", "Station 3\n(Profile Store)", "Station 4\n(Delivery Pool)"]
+    labels = [
+        "Station 1\n(Gateway)",
+        "Station 2\n(Dispatcher)",
+        "Station 3\n(Profile Store)",
+        "Station 4\n(Delivery Pool)",
+    ]
     x_pos = list(range(len(stations)))
     width = 0.35
 
@@ -117,9 +146,23 @@ def plot_tn3(rows, out_dir):
         vals = [to_float(row, f"{s}_mean") * 100.0 for s in stations]
         cis = [to_float(row, f"{s}_ci95") * 100.0 for s in stations]
         offset = (-width / 2) if idx == 0 else (width / 2)
-        bars = ax.bar([p + offset for p in x_pos], vals, width, yerr=cis, capsize=3, label=f"lambda = {lam}")
+        bars = ax.bar(
+            [p + offset for p in x_pos],
+            vals,
+            width,
+            yerr=cis,
+            capsize=3,
+            label=f"lambda = {lam}",
+        )
         for b, v in zip(bars, vals):
-            ax.text(b.get_x() + b.get_width() / 2, v + 1.5, f"{v:.1f}%", ha="center", va="bottom", fontsize=8)
+            ax.text(
+                b.get_x() + b.get_width() / 2,
+                v + 1.5,
+                f"{v:.1f}%",
+                ha="center",
+                va="bottom",
+                fontsize=8,
+            )
 
     ax.set_title("Exp 3: Component Utilization (Bottleneck Analysis)")
     ax.set_ylabel("Utilization (%)")
@@ -130,21 +173,23 @@ def plot_tn3(rows, out_dir):
     ax.legend()
 
     plt.tight_layout()
-    out_path = os.path.join(out_dir, "tn3_utilization.png")
+    out_path = os.path.join(out_dir, "exp3_utilization.png")
     plt.savefig(out_path, dpi=200)
     plt.close(fig)
     print(f"Saved {out_path}")
 
 
-def plot_tn4(rows, out_dir):
-    data = [r for r in rows if r["experiment"] == "TN4_sensitivity"]
+def plot_exp4(rows, out_dir):
+    data = [r for r in rows if r["experiment"] == "Exp4_sensitivity"]
     if not data:
         return
 
-    params = [("p", "Cache Miss Probability p (lambda = 80)"),
-              ("q", "Connection Failure Probability q (lambda = 80)"),
-              ("tau_dl", "Message Lifetime tau_dl [ms] (lambda = 80)"),
-              ("K1", "Gateway Capacity K1 (lambda = 150)")]
+    params = [
+        ("p", "Cache Miss Probability p (lambda = 80)"),
+        ("q", "Connection Failure Probability q (lambda = 80)"),
+        ("tau_dl", "Message Lifetime tau_dl [ms] (lambda = 80)"),
+        ("K1", "Gateway Capacity K1 (lambda = 150)"),
+    ]
 
     fig, axes = plt.subplots(2, 2, figsize=(11, 8))
     axes = axes.flatten()
@@ -171,13 +216,13 @@ def plot_tn4(rows, out_dir):
         ax.legend(fontsize=8)
 
     plt.tight_layout()
-    out_path = os.path.join(out_dir, "tn4_sensitivity.png")
+    out_path = os.path.join(out_dir, "exp4_sensitivity.png")
     plt.savefig(out_path, dpi=200)
     plt.close(fig)
     print(f"Saved {out_path}")
 
 
-def plot_tn5_anova(anova_path, out_dir):
+def plot_exp5(anova_path, out_dir):
     if not os.path.exists(anova_path):
         return
     rows = read_csv_rows(anova_path)
@@ -209,17 +254,34 @@ def plot_tn5_anova(anova_path, out_dir):
     ax.legend(loc="upper right", fontsize=8)
 
     plt.tight_layout()
-    out_path = os.path.join(out_dir, "tn5_anova.png")
+    out_path = os.path.join(out_dir, "exp5_anova.png")
     plt.savefig(out_path, dpi=200)
     plt.close(fig)
     print(f"Saved {out_path}")
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Plot experiment results from CSV files")
-    parser.add_argument("--data", type=str, default="results/experiments_data.csv", help="Input experiments CSV path")
-    parser.add_argument("--anova", type=str, default="results/anova_results.csv", help="Input ANOVA CSV path")
-    parser.add_argument("--out-dir", type=str, default="results/plots", help="Output directory for plots")
+    parser = argparse.ArgumentParser(
+        description="Plot experiment results from CSV files"
+    )
+    parser.add_argument(
+        "--data",
+        type=str,
+        default="results/experiments_data.csv",
+        help="Input experiments CSV path",
+    )
+    parser.add_argument(
+        "--anova",
+        type=str,
+        default="results/anova_results.csv",
+        help="Input ANOVA CSV path",
+    )
+    parser.add_argument(
+        "--out-dir",
+        type=str,
+        default="results/plots",
+        help="Output directory for plots",
+    )
     args = parser.parse_args()
 
     if not os.path.exists(args.data):
@@ -229,11 +291,11 @@ def main():
     os.makedirs(args.out_dir, exist_ok=True)
     rows = read_csv_rows(args.data)
 
-    plot_tn1(rows, args.out_dir)
-    plot_tn2(rows, args.out_dir)
-    plot_tn3(rows, args.out_dir)
-    plot_tn4(rows, args.out_dir)
-    plot_tn5_anova(args.anova, args.out_dir)
+    plot_exp1(rows, args.out_dir)
+    plot_exp2(rows, args.out_dir)
+    plot_exp3(rows, args.out_dir)
+    plot_exp4(rows, args.out_dir)
+    plot_exp5(args.anova, args.out_dir)
 
 
 if __name__ == "__main__":

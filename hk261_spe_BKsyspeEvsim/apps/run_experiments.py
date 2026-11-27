@@ -74,12 +74,36 @@ METRICS = [
 ]
 
 T_TABLE_95 = {
-    1: 12.706, 2: 4.303, 3: 3.182, 4: 2.776, 5: 2.571,
-    6: 2.447, 7: 2.365, 8: 2.306, 9: 2.262, 10: 2.228,
-    11: 2.201, 12: 2.179, 13: 2.160, 14: 2.145, 15: 2.131,
-    16: 2.120, 17: 2.110, 18: 2.101, 19: 2.093, 20: 2.086,
-    21: 2.080, 22: 2.074, 23: 2.069, 24: 2.064, 25: 2.060,
-    26: 2.056, 27: 2.052, 28: 2.048, 29: 2.045, 30: 2.042,
+    1: 12.706,
+    2: 4.303,
+    3: 3.182,
+    4: 2.776,
+    5: 2.571,
+    6: 2.447,
+    7: 2.365,
+    8: 2.306,
+    9: 2.262,
+    10: 2.228,
+    11: 2.201,
+    12: 2.179,
+    13: 2.160,
+    14: 2.145,
+    15: 2.131,
+    16: 2.120,
+    17: 2.110,
+    18: 2.101,
+    19: 2.093,
+    20: 2.086,
+    21: 2.080,
+    22: 2.074,
+    23: 2.069,
+    24: 2.064,
+    25: 2.060,
+    26: 2.056,
+    27: 2.052,
+    28: 2.048,
+    29: 2.045,
+    30: 2.042,
 }
 
 
@@ -141,18 +165,18 @@ def make_row(exp_name, vary_param, vary_val, cfg, summary):
 
 
 def run_exp1(sim_fn, reps, base_seed, workers=1):
-    print("Running Exp 1: Workload sweep (lambda = 40..160 req/s)...")
+    print("Exp 1: Workload sweep (lambda = 40 - 160 req/s)")
     rows = []
     for lam in range(40, 161, 20):
         cfg = dict(BASE_CONFIG)
         cfg["lam"] = float(lam)
         summary, _ = run_replications(sim_fn, cfg, reps, base_seed, workers)
-        rows.append(make_row("TN1_workload_sweep", "lam", lam, cfg, summary))
+        rows.append(make_row("Exp1_workload_sweep", "lam", lam, cfg, summary))
     return rows
 
 
 def run_exp2(sim_fn, reps, base_seed, workers=1):
-    print("Running Exp 2: Delivery channel sizing (c4 = 4..8, lambda = 80, 100, 120)...")
+    print("Exp 2: Delivery channel sizing (c4 = 4 - 8, lambda = 80, 100, 120)")
     rows = []
     for lam in [80.0, 100.0, 120.0]:
         for c4 in [4, 5, 6, 7, 8]:
@@ -160,23 +184,25 @@ def run_exp2(sim_fn, reps, base_seed, workers=1):
             cfg["lam"] = lam
             cfg["c4"] = c4
             summary, _ = run_replications(sim_fn, cfg, reps, base_seed, workers)
-            rows.append(make_row("TN2_c4_sizing", f"c4_at_lam_{int(lam)}", c4, cfg, summary))
+            rows.append(
+                make_row("Exp2_c4_sizing", f"c4_at_lam_{int(lam)}", c4, cfg, summary)
+            )
     return rows
 
 
 def run_exp3(sim_fn, reps, base_seed, workers=1):
-    print("Running Exp 3: Component utilization & bottleneck (lambda = 80, 120)...")
+    print("Exp 3: Component utilization & bottleneck (lambda = 80, 120)")
     rows = []
     for lam in [80.0, 120.0]:
         cfg = dict(BASE_CONFIG)
         cfg["lam"] = lam
         summary, _ = run_replications(sim_fn, cfg, reps, base_seed, workers)
-        rows.append(make_row("TN3_utilization", "lam", lam, cfg, summary))
+        rows.append(make_row("Exp3_utilization", "lam", lam, cfg, summary))
     return rows
 
 
 def run_exp4(sim_fn, reps, base_seed, workers=1):
-    print("Running Exp 4: Sensitivity analysis (p, q, tau_dl, K1)...")
+    print("Exp 4: Sensitivity analysis (p, q, tau_dl, K1)")
     rows = []
     sweeps = [
         ("p", [0.2, 0.4, 0.6, 0.8], 80.0),
@@ -190,7 +216,7 @@ def run_exp4(sim_fn, reps, base_seed, workers=1):
             cfg["lam"] = lam_val
             cfg[param] = val
             summary, _ = run_replications(sim_fn, cfg, reps, base_seed, workers)
-            rows.append(make_row("TN4_sensitivity", param, val, cfg, summary))
+            rows.append(make_row("Exp4_sensitivity", param, val, cfg, summary))
     return rows
 
 
@@ -216,7 +242,11 @@ def compute_anova_2x2(cell_runs, metric):
 
     ssa = 2 * r * sum((a_means[i] - grand_mean) ** 2 for i in (0, 1))
     ssb = 2 * r * sum((b_means[j] - grand_mean) ** 2 for j in (0, 1))
-    ssab = r * sum((cell_means[(i, j)] - a_means[i] - b_means[j] + grand_mean) ** 2 for i in (0, 1) for j in (0, 1))
+    ssab = r * sum(
+        (cell_means[(i, j)] - a_means[i] - b_means[j] + grand_mean) ** 2
+        for i in (0, 1)
+        for j in (0, 1)
+    )
     sse = 0.0
     for i in (0, 1):
         for j in (0, 1):
@@ -251,7 +281,9 @@ def compute_anova_2x2(cell_runs, metric):
 
 
 def run_exp5(sim_fn, reps, base_seed, workers=1):
-    print(f"Running Exp 5: 2^2*r Factorial ANOVA (c4={{4,8}}, lambda={{60,120}}, r={reps})...")
+    print(
+        f"Exp 5: 2^2*r Factorial ANOVA (c4={{4,8}}, lambda={{60,120}}, r={reps})"
+    )
     c4_levels = [4, 8]
     lam_levels = [60.0, 120.0]
 
@@ -262,9 +294,19 @@ def run_exp5(sim_fn, reps, base_seed, workers=1):
             cfg = dict(BASE_CONFIG)
             cfg["c4"] = c4
             cfg["lam"] = lam
-            summary, raw_runs = run_replications(sim_fn, cfg, reps, base_seed + (i * 2 + j) * 100, workers)
+            summary, raw_runs = run_replications(
+                sim_fn, cfg, reps, base_seed + (i * 2 + j) * 100, workers
+            )
             cell_runs[(i, j)] = raw_runs
-            exp_rows.append(make_row("TN5_factorial_2x2", f"c4={c4}_lam={int(lam)}", f"({c4},{int(lam)})", cfg, summary))
+            exp_rows.append(
+                make_row(
+                    "TN5_factorial_2x2",
+                    f"c4={c4}_lam={int(lam)}",
+                    f"({c4},{int(lam)})",
+                    cfg,
+                    summary,
+                )
+            )
 
     anova_rows = []
     for metric in ["X_eff", "P_succ", "P_exp", "T_resp_mean"]:
@@ -286,13 +328,34 @@ def save_csv(path, rows):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Run OTP notification simulation experiments")
-    parser.add_argument("--reps", type=int, default=10, help="Number of replications per configuration")
+    parser = argparse.ArgumentParser(
+        description="Run OTP notification simulation experiments"
+    )
+    parser.add_argument(
+        "--reps", type=int, default=10, help="Number of replications per configuration"
+    )
     parser.add_argument("--seed", type=int, default=42, help="Base random seed")
-    parser.add_argument("--exp", type=str, default="all", help="Experiment to run: all, 1, 2, 3, 4, 5")
-    parser.add_argument("--out", type=str, default="results/experiments_data.csv", help="Output CSV path")
-    parser.add_argument("--anova-out", type=str, default="results/anova_results.csv", help="ANOVA output CSV path")
-    parser.add_argument("--workers", type=int, default=os.cpu_count() or 1, help="Number of parallel worker processes")
+    parser.add_argument(
+        "--exp", type=str, default="all", help="Experiment to run: all, 1, 2, 3, 4, 5"
+    )
+    parser.add_argument(
+        "--out",
+        type=str,
+        default="results/experiments_data.csv",
+        help="Output CSV path",
+    )
+    parser.add_argument(
+        "--anova-out",
+        type=str,
+        default="results/anova_results.csv",
+        help="ANOVA output CSV path",
+    )
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=os.cpu_count() or 1,
+        help="Number of parallel worker processes",
+    )
     args = parser.parse_args()
 
     sim_fn = run_simulation
