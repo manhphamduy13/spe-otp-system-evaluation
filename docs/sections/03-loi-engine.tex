@@ -1,0 +1,12 @@
+\section{Kiểm chứng lõi bkitevsim}
+
+Trước khi kiểm chứng mô hình, lõi mô phỏng được kiểm tra riêng (\code{test_engine.py}). Bốn kiểm tra đều đạt:
+\begin{itemize}
+\item 10\,000 sự kiện có thời điểm ngẫu nhiên được lấy ra đúng thứ tự thời gian.
+\item Các sự kiện trùng thời điểm ra đúng thứ tự đưa vào. 
+\item Bộ điều phối dừng đúng sau \code{end_time}, đặt thời gian cục bộ của tiến trình bằng thời điểm sự kiện trước khi gọi \code{handle_event}, và tự gọi \code{finalize()} khi kết thúc.
+\item Lõi \emph{không} chặn sự kiện đặt vào quá khứ: một sự kiện lùi từ 3.0 về 2.5 vẫn được xử lý. Bộ ghi trace phát hiện được trường hợp này, và được dùng lại khi kiểm chứng mạng.
+\end{itemize}
+
+Lõi có một giới hạn: \code{LadderQueue} chỉ có 1024 bucket quay vòng. Với \code{bucket_width} = 1, ba sự kiện ở $t = 500, 1025, 3$ bị lấy ra theo thứ tự 1025, 3, 500, không có cảnh báo. Mọi lần chạy phải đặt \code{bucket_width} $\ge$ \code{end_time}/1000.
+

@@ -1,0 +1,35 @@
+\section{Kiểm chứng tất định mạng OTP}
+
+\subsection{Thiết lập}
+Các kịch bản dùng chế độ tất định của mô phỏng: mọi thời gian phục vụ cố định bằng $1/\mu$ (Trạm~1 là 5.556~ms, một lượt điều phối 8~ms, tra cứu 33.333~ms, phát tin 40~ms), xác suất $p, q \in \{0, 1\}$, thời điểm đến đặt sẵn. Thời hạn sống $\tau_{dl} = 300$~ms. Trạm không liên quan được cho $\mu = 10^6$ để thời gian phục vụ không đáng kể. Mỗi kịch bản có đáp án tính tay và phải khớp tuyệt đối (sai số $< 10^{-9}$).
+
+Mọi kịch bản đều gắn bộ ghi trace. Từ trace lấy được chuỗi trạm mà từng yêu cầu đi qua, và kiểm tra thời gian mô phỏng không đi lùi.
+
+\subsection{Kết quả}
+{\small
+\begin{longtable}{p{0.6cm}p{4.3cm}p{8.2cm}c}
+\caption{Kịch bản kiểm chứng tất định (\code{test_network_deterministic.py})}\label{tab:det}\\
+\toprule
+\# & Kịch bản & Kết quả mong đợi (tính tay) và đã đo & Kết quả \\
+\midrule
+\endfirsthead
+\toprule
+\# & Kịch bản & Kết quả mong đợi (tính tay) và đã đo & Kết quả \\
+\midrule
+\endhead
+1 & 1 yêu cầu, $p = q = 0$ & Đi T1$\to$T2$\to$T4, hoàn tất; $T_{resp} = 5.556 + 8 + 40 = 53.556$~ms & Đạt \\
+2 & 1 yêu cầu, $p = 1$, $q = 0$ & Đi T1$\to$T2$\to$T3$\to$T2$\to$T4; $T_{resp} = 94.889$~ms; tra cứu đúng 1 lần & Đạt \\
+3 & 1 yêu cầu, $p = 0$, $q = 1$ (phát luôn lỗi) & Quá hạn lúc 300~ms; lượt 8 chạy hết đến 333.556~ms rồi bỏ, không xếp lại; 8 lượt phát, Trạm~4 bận 320~ms & Đạt \\
+4 & $\mu_1 = 2.5$, $K_1 = 2$; đến lúc 0, 0, 0.35~s & Yêu cầu chờ bị rút lúc 0.3~s và trả chỗ, nên yêu cầu đến lúc 0.35~s được nhận ($n_{rej} = 0$); cả 3 quá hạn; Trạm~1 bận 0.8~s; không yêu cầu nào sang Trạm~2 & Đạt \\
+5 & $c_2 = 1$, $\mu_2 = 2.5$; 2 yêu cầu lúc 0 & Cả 2 quá hạn; Trạm~2 bận 0.4~s; Trạm~4 không nhận yêu cầu nào & Đạt \\
+6 & $c_3 = 1$, $\mu_3 = 2.5$, $p = 1$; 2 yêu cầu lúc 0 & Cả 2 quá hạn; Trạm~3 bận 0.4~s; không có lượt điều phối thứ hai & Đạt \\
+7 & $c_4 = 1$, $\mu_4 = 4$; 3 yêu cầu lúc 0 & Kết cục: hoàn tất, quá hạn, quá hạn; số lượt phát 1, 1, 0; Trạm~4 bận 0.5~s; diện tích $\int N_4\,dt = 3\cdot0.25 + 2\cdot0.05 + 1\cdot0.2 = 1.05$, trừ $5\cdot10^{-6}$ vì ba trạm trước tốn $10^{-6}$~s mỗi trạm & Đạt \\
+8 & Như L1, $\tau_{dl} = 53.556$~ms & Phát xong đúng lúc hết hạn: tính quá hạn, $n_{done} = 0$ & Đạt \\
+9 & Poisson, cấu hình nền, có $\tau_{dl}$ & Số đến $=$ hoàn tất $+$ quá hạn $+$ từ chối $+$ còn trong hệ thống (đúng tuyệt đối) & Đạt \\
+10 & Cùng lần chạy B1 & Trên tập yêu cầu đã kết thúc: $P_{succ} = (1-P_{loss})(1-P_{exp})$ & Đạt \\
+11 & Cùng lần chạy B1 & Yêu cầu hoàn tất đi đúng \code{1 2 4} hoặc \code{1 2 3 2 4}, số lần ghé Trạm~3 bằng số lần tra cứu; yêu cầu bị từ chối chỉ ghé Trạm~1; thời gian không đi lùi & Đạt \\
+\bottomrule
+\end{longtable}
+}
+
+Cả 11 kiểm thử đều đạt.

@@ -1,0 +1,36 @@
+\section{Kiểm chứng thống kê sáu hàng đợi đơn}
+
+\subsection{Thiết lập}
+Một tiến trình hàng đợi M/M/$c$/$K$ tổng quát ($c$ máy chủ, sức chứa $K$ tính cả khách đang phục vụ) được viết riêng trong \code{single_queue.py}, không dùng mã mạng. Đổi $c$ và $K$ cho ra đủ sáu loại mà mục 4.3 của~[1] yêu cầu. Tham số chọn sao cho hàng đợi và từ chối xảy ra nhiều:
+\begin{itemize}
+\item $\lambda = 8$, $\mu = 10$ cho M/M/1 và M/M/1/$K$ ($K = 5$);
+\item $\lambda = \mu = 10$, $K = 5$ để thử nhánh $\rho = 1$;
+\item $\lambda = 24$, $\mu = 10$, $c = 3$ cho M/M/$c$; $\lambda = 30$, $c = 3$, $K = 6$ cho M/M/$c$/$K$;
+\item $\lambda = 20$, $c = K = 3$ cho M/M/$n$/$n$; $\lambda = 20$, $\mu = 10$ cho M/M/$\infty$.
+\end{itemize}
+
+\subsection{Kết quả}
+{\small
+\begin{longtable}{llrrlrcr}
+\caption{Sáu hàng đợi đơn: lý thuyết và mô phỏng (thời gian tính bằng giây)}\label{tab:single}\\
+\toprule
+Hàng đợi & Chỉ số & Lý thuyết & Mô phỏng & CI 95\% & Sai số & Khớp & $n$ \\
+\midrule
+\endfirsthead
+\toprule
+Hàng đợi & Chỉ số & Lý thuyết & Mô phỏng & CI 95\% & Sai số & Khớp & $n$ \\
+\midrule
+\endhead
+\tabinput{tables/single.tex}
+\bottomrule
+\end{longtable}
+}
+
+Bảng~\ref{tab:single} cho thấy 31/31 phép so khớp. Sai số tương đối lớn nhất là 2.57\%, ở $P_{loss}$ của M/M/1/$K$. Riêng M/M/1 cần $n = 20$: một máy chủ bận 80\% thời gian dao động mạnh, nên với 10 lần nửa độ rộng của $L$ vượt 5\%.
+
+\subsection{Định luật Little}
+Định luật Little được kiểm tra bằng hiệu $L - \hat\lambda_{eff}W$. Hiệu này luôn hơi dương, lệch lớn nhất 0.019\% của $L$ (M/M/$c$). Nguyên nhân là hiệu ứng ở hai đầu khoảng đo: khách có mặt lúc 50~s và khách chưa xong lúc 2050~s được tính vào $L$ nhưng không vào $W$. Hiệu giảm theo $1/T$: ở M/M/$c$ với 30 lần chạy, hiệu bằng 0.015\% của $L$ khi $T = 2000$~s và 0.003\% khi $T = 8000$~s, trong khi lỗi đo thật không giảm theo $T$. Với 10 lần chạy, khoảng tin cậy đủ hẹp để thấy độ lệch nhỏ này, nên phép so ``khoảng tin cậy của hiệu chứa 0'' sẽ báo trượt oan. Vì vậy Little được coi là đạt khi
+\[
+\frac{|L - \hat\lambda_{eff}W|}{L} < 0.1\%.
+\]
+Lỗi đo thật làm lệch hàng chục phần trăm (xem Mục~\ref{sec:loi}), nên ngưỡng này vẫn đủ nhạy.

@@ -1,0 +1,13 @@
+\section{Hạn chế}
+\begin{itemize}
+\item \textbf{Giả định dòng đến Poisson và thời gian phục vụ phân phối mũ.} Hệ thống chưa triển khai nên không có số đo thật để kiểm tra hai giả định này. Các tốc độ ở Bảng~6 của~[1] là giá trị giả định, nên kiểm định ở đây là so với mô hình giải tích, không phải với hệ thống thật.
+\item \textbf{Hàng đợi đủ lớn tại Trạm~2--4.} Mô hình coi ba trạm này không giới hạn hàng chờ. Hệ thống thật có giới hạn bộ nhớ; khi $U_4$ gần 1 ($\lambda = 120$: $U_4 = 0.94$), hàng chờ thật có thể tràn trước khi mô hình báo không ổn định.
+\item \textbf{Dòng ra khỏi Trạm~1 không còn Poisson khi $P_{loss}$ lớn.} $W_2$--$W_4$ và $E[T_{resp}]$ giải tích chỉ là xấp xỉ khi $P_{loss} \ge 1\%$.
+\item \textbf{Thời hạn sống phá vỡ giả định mạng Jackson.} $P_{exp}$, phân vị 95 của $T_{resp}$ và $T_{resp}$ khi có hủy chỉ có từ mô phỏng, không có giá trị giải tích để đối chiếu; với các chỉ số này chỉ kiểm tra được tính hợp lý (Phần C).
+\item \textbf{Định tuyến thực khác định tuyến không nhớ.} Với định tuyến thực, $E[T_{resp}]$ giải tích chỉ là ước lượng.
+\item \textbf{Little chỉ đúng tuyệt đối khi $T \to \infty$.} Với $T = 2000$~s, hiệu ứng hai đầu khoảng đo làm lệch tối đa 0.019\% ở hàng đợi đơn.
+\item \textbf{Kiểm định đếm cho $P_{loss}$ nhỏ giả định từ chối là sự kiện Poisson.} Thực tế từ chối xảy ra theo cụm (khi hàng Trạm~1 đầy thì vài yêu cầu liên tiếp bị từ chối), nên số từ chối dao động lớn hơn Poisson; ở $\lambda = 120$ độ lệch chuẩn ước khoảng 1.5 lần mức Poisson. Phép đếm vì vậy hơi khắt khe ở $\lambda = 100$ và 120 và có thể trượt oan nhiều hơn 5\%.
+\item \textbf{Nhiều phép so trên cùng một cấu hình.} Khoảng 15 phép so mỗi cấu hình làm xác suất có ít nhất một lần trượt oan khoảng 54\% ở $n = 10$; báo cáo xử lý bằng cách chạy lại $n = 30$ chứ không hiệu chỉnh mức ý nghĩa. Lần chạy lại dùng seed 1..30, chứa 10 seed của lần đầu, nên không độc lập hoàn toàn với lần đầu; dùng seed mới (ví dụ 11..40) sẽ cho phép kiểm tra lại độc lập hơn.
+\item \textbf{Giới hạn của lõi.} \code{LadderQueue} sai thứ tự khi chạy quá $1024 \times$ \code{bucket_width}; lõi không chặn sự kiện đặt vào quá khứ.
+\item \textbf{Thời gian chạy.} Lõi viết bằng Python thuần, xử lý khoảng 90\,000 sự kiện mỗi giây; một lần chạy mạng 2050~s ở $\lambda = 120$ mất khoảng 25~s, nên toàn bộ phần so mạng cần khoảng 2 giờ CPU.
+\end{itemize}

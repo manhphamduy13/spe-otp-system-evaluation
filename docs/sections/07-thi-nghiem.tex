@@ -1,0 +1,197 @@
+\section{Thí nghiệm đánh giá hiệu năng hệ thống}
+
+Sau khi mô hình mô phỏng đã được kiểm chứng và kiểm định ở các mục trước, nhóm chạy năm thí nghiệm (TN1--TN5) trên cấu hình nền Bảng~6 của~[1] ($\lambda = 80$~req/s, $p = 0.40$, $q = 0.15$, $\tau_{dl} = 300$~ms, $K_1 = 15$, $c_2 = 2$, $c_3 = 4$, $c_4 = 6$). Mỗi cấu hình chạy $r = 10$ lần lặp độc lập bằng \code{apps/run_experiments.py} với \code{warmup_time} $= 10$~s và \code{sim_time} $= 100$~s, lấy trung bình kèm nửa độ rộng khoảng tin cậy 95\%.
+
+\subsection{Quét tải để tìm điểm khuỷu và điểm bão hòa (TN1)}
+
+Giữ nguyên cấu hình nền ($c_4 = 6$ kênh, giới hạn ổn định lý thuyết của Trạm~4 là $(1-q)c_4\mu_4 = 127.5$~req/s), tải $\lambda$ được quét từ $40$ đến $160$~req/s với bước nhảy $20$. Hình~\ref{fig:exp1} cho thấy diễn biến của thông lượng hữu hiệu $X_{eff}$ và tỷ lệ thành công $P_{succ}$ theo tải.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth,height=0.38\textheight,keepaspectratio]{../hk261_spe_BKsyspeEvsim/results/plots/exp1_workload_sweep.png}
+\caption{Thông lượng hữu hiệu $X_{eff}$ và tỷ lệ thành công $P_{succ}$ khi tăng $\lambda$}\label{fig:exp1}
+\end{figure}
+
+Nhìn vào hai đường cong, hệ thống chia thành ba vùng rõ rệt: từ $40$ đến $100$~req/s, $X_{eff}$ vẫn bám sát đường tuyến tính (đạt $98.59 \pm 0.45$~req/s ở $\lambda = 100$) và $P_{succ}$ giữ trên $98\%$, dù $P_{exp}$ bắt đầu nhích nhẹ từ $0.82\%$ lên $1.74\%$. Ngay sau $\lambda = 100$~req/s là vùng khuỷu (\emph{Knee Capacity}, quanh $\lambda = 100\text{--}120$~req/s): khi tải tăng từ $100$ lên $120$~req/s, $X_{eff}$ chỉ tăng thêm $14.55$ lên $113.14$~req/s, còn $P_{exp}$ vọt lên $5.88\%$ kéo $P_{succ}$ xuống $93.85\%$ và P95 của $T_{resp}$ lên $255.14$~ms. Đến $\lambda = 140$~req/s thì $X_{eff}$ chạm đỉnh $114.15 \pm 1.19$~req/s (\emph{Nominal Capacity}) rồi tụt ngược xuống $105.18 \pm 1.55$~req/s ở $\lambda = 160$~req/s do quá nhiều yêu cầu bị hủy vì hết $\tau_{dl}$ ($P_{exp} = 32.68\%$). Đỉnh thực tế $114.15$~req/s thấp hơn mức lý thuyết $127.5$~req/s vì lý thuyết không xét việc hủy gói quá hạn. Số liệu chi tiết từng mức tải nằm ở Bảng~\ref{tab:exp1}.
+
+\begin{table}[htbp]
+\centering
+\caption{Kết quả TN1 khi quét $\lambda$ từ $40$ đến $160$~req/s}\label{tab:exp1}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{rrrrrrr}
+\toprule
+$\lambda$ & $X_{eff}$ (req/s) & $P_{succ}$ (\%) & $P_{loss}$ (\%) & $P_{exp}$ (\%) & $T_{resp}$ mean (ms) & $T_{resp}$ P95 (ms) \\
+\midrule
+40  & $39.94 \pm 0.33$  & $99.34 \pm 0.09$ & $0.00 \pm 0.00$  & $0.57 \pm 0.07$  & $78.13 \pm 0.71$  & $185.23 \pm 2.33$ \\
+60  & $60.03 \pm 0.46$  & $99.30 \pm 0.09$ & $0.00 \pm 0.00$  & $0.61 \pm 0.07$  & $81.17 \pm 0.57$  & $189.52 \pm 1.86$ \\
+80  & $79.75 \pm 0.49$  & $99.09 \pm 0.10$ & $0.00 \pm 0.00$  & $0.82 \pm 0.07$  & $87.39 \pm 0.70$  & $199.26 \pm 1.96$ \\
+100 & $98.59 \pm 0.45$  & $98.12 \pm 0.26$ & $0.00 \pm 0.01$  & $1.74 \pm 0.24$  & $101.30 \pm 1.59$ & $219.08 \pm 2.39$ \\
+120 & $113.14 \pm 0.76$ & $93.85 \pm 0.67$ & $0.08 \pm 0.04$  & $5.88 \pm 0.69$  & $132.77 \pm 2.67$ & $255.14 \pm 3.14$ \\
+140 & $114.15 \pm 1.19$ & $81.21 \pm 1.00$ & $0.56 \pm 0.11$  & $18.15 \pm 0.95$ & $183.59 \pm 1.91$ & $281.60 \pm 0.84$ \\
+160 & $105.18 \pm 1.55$ & $65.45 \pm 1.14$ & $2.37 \pm 0.32$  & $32.68 \pm 1.01$ & $218.44 \pm 2.03$ & $290.64 \pm 0.47$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Định cỡ số kênh phát tin $c_4$ theo cường độ tải (TN2)}
+
+Để tìm số kênh phát tối thiểu $c_4$ giữ được tỷ lệ quá hạn thấp khi tải tăng, nhóm thử $c_4 \in \{4, 5, 6, 7, 8\}$ tại ba mức $\lambda \in \{80, 100, 120\}$~req/s (Bảng~\ref{tab:exp2} và Hình~\ref{fig:exp2}).
+
+\begin{table}[htbp]
+\centering
+\caption{Kết quả định cỡ $c_4$ ở ba mức tải $\lambda = 80, 100, 120$~req/s}\label{tab:exp2}
+\small
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{rrrrrr}
+\toprule
+$\lambda$ (req/s) & $c_4$ & $P_{exp}$ (\%) & $P_{succ}$ (\%) & $T_{resp}$ mean (ms) & $T_{resp}$ P95 (ms) \\
+\midrule
+80  & 4 & $7.63 \pm 0.68$  & $92.24 \pm 0.69$ & $134.21 \pm 3.55$ & $261.46 \pm 3.12$ \\
+80  & 5 & $1.50 \pm 0.23$  & $98.40 \pm 0.21$ & $97.39 \pm 1.53$  & $216.02 \pm 3.21$ \\
+80  & 6 & $0.82 \pm 0.07$  & $99.09 \pm 0.10$ & $87.39 \pm 0.70$  & $199.26 \pm 1.96$ \\
+80  & 7 & $0.64 \pm 0.08$  & $99.28 \pm 0.09$ & $84.51 \pm 0.63$  & $194.74 \pm 1.53$ \\
+80  & 8 & $0.63 \pm 0.07$  & $99.30 \pm 0.08$ & $83.44 \pm 0.47$  & $191.89 \pm 1.97$ \\
+\midrule
+100 & 4 & $28.09 \pm 1.54$ & $71.62 \pm 1.54$ & $198.95 \pm 3.17$ & $288.91 \pm 0.70$ \\
+100 & 5 & $6.48 \pm 0.57$  & $93.32 \pm 0.57$ & $132.17 \pm 2.93$ & $256.28 \pm 2.74$ \\
+100 & 6 & $1.74 \pm 0.24$  & $98.12 \pm 0.26$ & $101.30 \pm 1.59$ & $219.08 \pm 2.39$ \\
+100 & 7 & $0.96 \pm 0.11$  & $98.92 \pm 0.13$ & $92.53 \pm 0.66$  & $205.03 \pm 0.84$ \\
+100 & 8 & $0.79 \pm 0.07$  & $99.09 \pm 0.08$ & $89.48 \pm 0.70$  & $200.55 \pm 1.46$ \\
+\midrule
+120 & 4 & $50.32 \pm 1.41$ & $49.30 \pm 1.41$ & $243.29 \pm 1.68$ & $295.48 \pm 0.18$ \\
+120 & 5 & $21.76 \pm 1.34$ & $77.93 \pm 1.34$ & $188.76 \pm 3.17$ & $284.73 \pm 1.18$ \\
+120 & 6 & $5.88 \pm 0.69$  & $93.85 \pm 0.67$ & $132.77 \pm 2.67$ & $255.14 \pm 3.14$ \\
+120 & 7 & $2.02 \pm 0.15$  & $97.77 \pm 0.13$ & $108.70 \pm 1.30$ & $227.20 \pm 2.01$ \\
+120 & 8 & $1.21 \pm 0.11$  & $98.61 \pm 0.13$ & $100.19 \pm 0.96$ & $215.21 \pm 2.10$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Nếu lấy mốc chấp nhận $P_{exp} \lesssim 2\%$ thì tải $80$, $100$ và $120$~req/s lần lượt cần ít nhất $5$, $6$ và $7$ kênh. Còn nếu siết xuống dưới $1\%$ thì cần $c_4 = 6$ cho $\lambda = 80$, $c_4 = 7$ cho $\lambda = 100$, và ở $\lambda = 120$ thì ngay cả $c_4 = 8$ vẫn còn $1.21\%$ quá hạn (cần thêm kênh). Dễ thấy ở $\lambda = 120, c_4 = 4$, hơn nửa số yêu cầu bị hủy ($50.32\%$) vì công suất lý thuyết của Trạm~4 chỉ là $21.25 \times 4 = 85$~req/s.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth,height=0.38\textheight,keepaspectratio]{../hk261_spe_BKsyspeEvsim/results/plots/exp2_c4_sizing.png}
+\caption{Tỷ lệ quá hạn $P_{exp}$ và thời gian đáp ứng $T_{resp}$ theo số kênh $c_4$}\label{fig:exp2}
+\end{figure}
+
+\subsection{Đo độ bận từng trạm để tìm nút thắt cổ chai (TN3)}
+
+Bảng~\ref{tab:exp3} và Hình~\ref{fig:exp3} đối chiếu hiệu suất sử dụng $U_1$--$U_4$ ở hai mức tải $\lambda = 80$ và $\lambda = 120$~req/s với cấu hình nền $c_4 = 6$.
+
+\begin{table}[htbp]
+\centering
+\caption{Hiệu suất sử dụng của bốn trạm tại $\lambda = 80$ và $\lambda = 120$~req/s}\label{tab:exp3}
+\small
+\begin{tabular}{rrrrr}
+\toprule
+$\lambda$ (req/s) & $U_1$ Cổng tiếp nhận (\%) & $U_2$ Bộ điều phối (\%) & $U_3$ Kho hồ sơ (\%) & $U_4$ Cụm kênh phát (\%) \\
+\midrule
+80  & $44.57 \pm 0.41$ & $45.20 \pm 0.40$ & $26.78 \pm 0.56$ & $63.24 \pm 0.85$ \\
+120 & $66.77 \pm 0.47$ & $67.67 \pm 0.36$ & $40.17 \pm 0.80$ & $91.74 \pm 0.61$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.82\textwidth,height=0.35\textheight,keepaspectratio]{../hk261_spe_BKsyspeEvsim/results/plots/exp3_utilization.png}
+\caption{So sánh độ bận của bốn trạm tại $\lambda = 80$ và $\lambda = 120$~req/s}\label{fig:exp3}
+\end{figure}
+
+Ở tải nền $\lambda = 80$, số đo mô phỏng khớp sát công thức giải tích ($\rho_1 = 44.44\%$, $\rho_2 = 44.80\%$, $\rho_3 = 26.67\%$, $\rho_4 = 62.75\%$). Khi nâng tải lên $120$~req/s, trong khi Trạm~1--3 mới chạy quanh $40\%\text{--}68\%$ thì Trạm~4 (Cụm kênh phát tin) đã vọt lên $91.74\%$ (hơi thấp hơn mức giải tích $94.12\%$ do một phần yêu cầu hết $\tau_{dl}$ bị hủy giữa chừng). Như vậy, Trạm~4 chính là nút thắt cổ chai của hệ thống.
+
+\subsection{Phân tích độ nhạy theo $p$, $q$, $\tau_{dl}$ và $K_1$ (TN4)}
+
+Thay vì đổi nhiều tham số cùng lúc, TN4 chỉnh từng tham số quanh giá trị nền ở $\lambda = 80$~req/s; riêng sức chứa $K_1$ phải khảo sát ở $\lambda = 150$~req/s vì ở $\lambda = 80$, Trạm~1 ($\mu_1 = 180$) không bao giờ đầy đệm ($P_{loss} = 0\%$).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth,height=0.45\textheight,keepaspectratio]{../hk261_spe_BKsyspeEvsim/results/plots/exp4_sensitivity.png}
+\caption{Độ nhạy của $P_{succ}$, $P_{exp}$, $P_{loss}$ theo $p$, $q$, $\tau_{dl}$ và $K_1$}\label{fig:exp4}
+\end{figure}
+
+Kết quả ở Hình~\ref{fig:exp4} và Bảng~\ref{tab:exp4} cho thấy bốn điểm đáng chú ý:
+\begin{itemize}
+\item Khi tỷ lệ thiếu đệm $p$ tăng từ $0.2$ lên $0.8$, $U_3$ tăng gấp gần bốn lần (từ $13.60\%$ lên $53.45\%$) và $T_{resp}$ trung bình tăng thêm $31.3$~ms, nhưng $P_{succ}$ vẫn giữ trên $98.4\%$ vì Trạm~3 còn dư công suất.
+\item Ngược lại, hệ thống rất nhạy với lỗi kết nối $q$: tăng $q$ từ $0.15$ lên $0.35$ đẩy $U_4$ từ $63.24\%$ lên $80.63\%$ và làm $P_{exp}$ tăng hơn năm lần ($0.82\% \to 4.38\%$).
+\item Ép thời hạn sống xuống $\tau_{dl} = 100$~ms khiến gần một phần ba yêu cầu bị hủy ($P_{exp} = 32.49\%$). Ở đây $T_{resp}$ trung bình chỉ còn $54.42$~ms không phải vì hệ thống nhanh hơn, mà do các yêu cầu chậm đã bị cắt bỏ ở ngưỡng $100$~ms.
+\item Ở tải cao $\lambda = 150$, mở rộng đệm $K_1$ từ $5$ lên $30$ giúp giảm tỷ lệ từ chối $P_{loss}$ từ $10.25\%$ xuống $0.08\%$. Tuy nhiên, cho vào càng nhiều thì hàng đợi càng dài, yêu cầu nằm chờ lâu hơn rồi hết hạn nên $P_{exp}$ lại tăng từ $13.56\%$ lên $27.89\%$, kéo $P_{succ}$ chung giảm từ $77.42\%$ xuống $71.80\%$.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\caption{Tổng hợp kết quả phân tích độ nhạy TN4}\label{tab:exp4}
+\scriptsize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{lrrrrrrrrr}
+\toprule
+Tham số ($\lambda$) & Giá trị & $P_{loss}$ (\%) & $P_{exp}$ (\%) & $P_{succ}$ (\%) & $T_{resp}$ (ms) & $U_1$ (\%) & $U_2$ (\%) & $U_3$ (\%) & $U_4$ (\%) \\
+\midrule
+$p$ ($80$)        & 0.20   & 0.00 & $0.59 \pm 0.03$  & $99.34 \pm 0.03$ & $78.51 \pm 0.93$  & 44.57 & 38.61 & 13.60 & 63.07 \\
+                  & 0.40   & 0.00 & $0.82 \pm 0.07$  & $99.09 \pm 0.10$ & $87.39 \pm 0.70$  & 44.57 & 45.20 & 26.78 & 63.24 \\
+                  & 0.60   & 0.00 & $1.14 \pm 0.11$  & $98.76 \pm 0.11$ & $97.69 \pm 0.94$  & 44.57 & 51.55 & 40.06 & 63.19 \\
+                  & 0.80   & 0.00 & $1.46 \pm 0.09$  & $98.42 \pm 0.12$ & $109.82 \pm 1.04$ & 44.57 & 58.02 & 53.45 & 62.89 \\
+\midrule
+$q$ ($80$)        & 0.05   & 0.00 & $0.45 \pm 0.07$  & $99.48 \pm 0.08$ & $81.10 \pm 0.86$  & 44.57 & 45.20 & 26.78 & 56.66 \\
+                  & 0.15   & 0.00 & $0.82 \pm 0.07$  & $99.09 \pm 0.10$ & $87.39 \pm 0.70$  & 44.57 & 45.20 & 26.78 & 63.24 \\
+                  & 0.25   & 0.00 & $1.76 \pm 0.15$  & $98.14 \pm 0.13$ & $96.39 \pm 0.99$  & 44.57 & 45.20 & 26.78 & 71.02 \\
+                  & 0.35   & 0.00 & $4.38 \pm 0.26$  & $95.49 \pm 0.26$ & $109.68 \pm 1.05$ & 44.57 & 45.20 & 26.78 & 80.63 \\
+\midrule
+$\tau_{dl}$ ($80$)& 100 ms & 0.00 & $32.49 \pm 0.54$ & $67.46 \pm 0.54$ & $54.42 \pm 0.25$  & 44.57 & 43.90 & 26.75 & 56.62 \\
+                  & 200 ms & 0.00 & $5.57 \pm 0.20$  & $94.35 \pm 0.22$ & $79.67 \pm 0.80$  & 44.57 & 45.10 & 26.72 & 62.49 \\
+                  & 300 ms & 0.00 & $0.82 \pm 0.07$  & $99.09 \pm 0.10$ & $87.39 \pm 0.70$  & 44.57 & 45.20 & 26.78 & 63.24 \\
+                  & 500 ms & 0.00 & $0.02 \pm 0.02$  & $99.90 \pm 0.03$ & $89.20 \pm 0.62$  & 44.57 & 45.08 & 26.82 & 63.19 \\
+\midrule
+$K_1$ ($150$)     & 5      & $10.25 \pm 0.40$ & $13.56 \pm 0.99$ & $77.42 \pm 0.88$ & $170.62 \pm 2.87$ & 75.19 & 75.81 & 45.04 & 98.41 \\
+                  & 10     & $3.25 \pm 0.29$  & $22.92 \pm 0.84$ & $74.35 \pm 0.85$ & $198.67 \pm 1.85$ & 81.06 & 81.89 & 48.44 & 99.54 \\
+                  & 15     & $1.17 \pm 0.21$  & $25.69 \pm 1.07$ & $73.19 \pm 1.09$ & $203.66 \pm 2.25$ & 82.83 & 83.64 & 49.71 & 99.55 \\
+                  & 30     & $0.08 \pm 0.05$  & $27.89 \pm 1.14$ & $71.80 \pm 1.16$ & $207.87 \pm 1.93$ & 83.68 & 84.42 & 50.06 & 99.59 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Ma trận $2^2 r$ và phân tích phương sai ANOVA (TN5)}
+
+Cuối cùng, nhóm chạy thiết kế $2^2 r$ ($r = 10$) với $c_4 \in \{4, 8\}$ và $\lambda \in \{60, 120\}$~req/s để tách mức đóng góp của từng yếu tố và tương tác chéo (Bảng~\ref{tab:exp5_cells}, Bảng~\ref{tab:exp5_anova} và Hình~\ref{fig:exp5}).
+
+\begin{table}[htbp]
+\centering
+\caption{Kết quả 4 tổ hợp $(c_4, \lambda)$ trong thí nghiệm Factorial $2^2 r$}\label{tab:exp5_cells}
+\small
+\begin{tabular}{crrrr}
+\toprule
+$(c_4, \lambda)$ & $X_{eff}$ (req/s) & $P_{succ}$ (\%) & $P_{exp}$ (\%) & $T_{resp}$ mean (ms) \\
+\midrule
+$(4, 60)$  & $59.52 \pm 0.46$  & $98.46 \pm 0.15$ & $1.45 \pm 0.17$  & $94.14 \pm 1.27$ \\
+$(4, 120)$ & $59.74 \pm 0.83$  & $49.90 \pm 0.79$ & $49.77 \pm 0.77$ & $241.35 \pm 1.45$ \\
+$(8, 60)$  & $59.64 \pm 0.54$  & $99.36 \pm 0.06$ & $0.55 \pm 0.05$  & $79.67 \pm 0.35$ \\
+$(8, 120)$ & $118.03 \pm 0.45$ & $98.54 \pm 0.10$ & $1.25 \pm 0.12$  & $99.78 \pm 0.94$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Tỷ lệ đóng góp phương sai (\%) và thống kê $F$ từ bảng ANOVA}\label{tab:exp5_anova}
+\small
+\begin{tabular}{lrrrr}
+\toprule
+Chỉ số & $c_4$ ($F_{c_4}$) & $\lambda$ ($F_{\lambda}$) & $c_4 \times \lambda$ ($F_{c_4\times\lambda}$) & Sai số \\
+\midrule
+$X_{eff}$        & 33.31\% (12530.0) & 33.54\% (12614.1) & 33.05\% (12432.0) & 0.10\% \\
+$P_{succ}$       & 34.21\% (18964.3) & 33.98\% (18839.9) & 31.75\% (17599.6) & 0.06\% \\
+$P_{exp}$        & 34.30\% (19397.3) & 33.77\% (19094.4) & 31.86\% (18016.0) & 0.06\% \\
+$T_{resp}$ mean  & 35.53\% (26372.8) & 40.85\% (30322.8) & 23.57\% (17495.3) & 0.05\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth,height=0.34\textheight,keepaspectratio]{../hk261_spe_BKsyspeEvsim/results/plots/exp5_anova.png}
+\caption{Tỷ lệ đóng góp phương sai từ bảng ANOVA $2^2 r$}\label{fig:exp5}
+\end{figure}
+
+Sai số thực nghiệm chỉ chiếm $\le 0.10\%$ tổng phương sai, nên các kết quả rất ổn định. Điểm thú vị là tương tác $c_4 \times \lambda$ chiếm tới $23.57\%\text{--}33.05\%$, gần ngang ngửa từng yếu tố riêng lẻ: ở tải nhẹ $\lambda = 60$, tăng $c_4$ từ $4$ lên $8$ chỉ nâng $P_{succ}$ thêm $0.90$ điểm phần trăm ($98.46\% \to 99.36\%$), nhưng ở tải nặng $\lambda = 120$, cùng thao tác đó giúp $P_{succ}$ nhảy từ $49.90\%$ lên $98.54\%$ và kéo $T_{resp}$ từ $241.35$~ms xuống $99.78$~ms.

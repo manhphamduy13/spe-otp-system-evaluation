@@ -1,0 +1,57 @@
+% Trang bia
+\begin{titlepage}
+  \begin{tikzpicture}[remember picture,overlay,inner sep=0,outer sep=0]
+    \draw[bknavy,line width=4pt] ([xshift=-1.5cm,yshift=-2cm]current page.north east) coordinate (A)--([xshift=1.5cm,yshift=-2cm]current page.north west) coordinate(B)--([xshift=1.5cm,yshift=2cm]current page.south west) coordinate (C)--([xshift=-1.5cm,yshift=2cm]current page.south east) coordinate(D)--cycle;
+
+    \draw ([yshift=0.5cm,xshift=-0.5cm]A)-- ([yshift=0.5cm,xshift=0.5cm]B)--
+    ([yshift=-0.5cm,xshift=0.5cm]B) --([yshift=-0.5cm,xshift=-0.5cm]B)--([yshift=0.5cm,xshift=-0.5cm]C)--([yshift=0.5cm,xshift=0.5cm]C)--([yshift=-0.5cm,xshift=0.5cm]C)-- ([yshift=-0.5cm,xshift=-0.5cm]D)--([yshift=0.5cm,xshift=-0.5cm]D)--([yshift=0.5cm,xshift=0.5cm]D)--([yshift=-0.5cm,xshift=0.5cm]A)--([yshift=-0.5cm,xshift=-0.5cm]A)--([yshift=0.5cm,xshift=-0.5cm]A);
+
+    \draw ([yshift=-0.3cm,xshift=0.3cm]A)-- ([yshift=-0.3cm,xshift=-0.3cm]B)--
+    ([yshift=0.3cm,xshift=-0.3cm]B) --([yshift=0.3cm,xshift=0.3cm]B)--([yshift=-0.3cm,xshift=0.3cm]C)--([yshift=-0.3cm,xshift=-0.3cm]C)--([yshift=0.3cm,xshift=-0.3cm]C)-- ([yshift=0.3cm,xshift=0.3cm]D)--([yshift=-0.3cm,xshift=0.3cm]D)--([yshift=-0.3cm,xshift=-0.3cm]D)--([yshift=0.3cm,xshift=-0.3cm]A)--([yshift=0.3cm,xshift=0.3cm]A)--([yshift=-0.3cm,xshift=0.3cm]A);
+  \end{tikzpicture}
+
+  \begin{center}
+    \vspace{4pt}
+    \large
+    \textbf{\Large Đại Học Quốc Gia Thành Phố Hồ Chí Minh}\\
+    \textbf{\Large Trường Đại Học Bách Khoa}\\
+    $\cdot\ \cdot\ \cdot\ \cdot\ \cdot\ \cdot\ \cdot\ \cdot\ \star\ \cdot\ \cdot\ \cdot\ \cdot\ \cdot\ \cdot\ \cdot\ \cdot$
+
+    \vspace{10pt}
+    \includegraphics[width=5.2cm]{bk1.png}
+
+    \vspace{10pt}
+    \fontsize{18pt}{22pt}\selectfont
+    \textbf{BÁO CÁO KIỂM CHỨNG VÀ KIỂM ĐỊNH}\\
+    \textbf{ĐÁNH GIÁ HIỆU NĂNG HỆ THỐNG}
+
+    \vspace{12pt}
+    \large\itshape
+    \begin{minipage}{0.83\textwidth}\centering
+      \textbf{Đề tài:} Đánh giá hiệu năng hệ thống gửi thông báo và mã xác thực OTP bất đồng bộ dựa trên mô hình hàng đợi\\[4pt]
+      Phần kiểm chứng và kiểm định mô hình mô phỏng
+    \end{minipage}
+
+    \vspace{15pt}
+    \large\upshape\textbf{NHÓM: [số nhóm]}
+  \end{center}
+
+  \vspace{10mm}
+  \hspace*{0.7cm}{\large Giảng viên hướng dẫn: [Tên giảng viên]}
+
+  \vspace{5mm}
+  \hspace*{0.7cm}{\large Sinh viên thực hiện:}
+
+  \begin{center}
+    \renewcommand{\arraystretch}{1.3}
+    \begin{tabular}{|c|p{7cm}|c|} \hline
+      Vai trò & Họ và tên & MSSV \\ \hline
+    \end{tabular}
+  \end{center}
+
+  \vfill
+  \begin{center}
+    \textbf{\textit{Thành phố Hồ Chí Minh, tháng 11 năm 2026}}
+  \end{center}
+  \vspace{1.2cm}
+\end{titlepage}
