@@ -1,0 +1,149 @@
+\section{Mô tả tải công việc}
+
+Phần này mô tả tải công việc tổng hợp dùng để đánh giá dịch vụ gửi thông báo OTP bất đồng bộ trong bộ mô phỏng sự kiện rời rạc. Toàn bộ cơ chế sinh tải, tiếp nhận vào hàng đợi, thời gian phục vụ, định tuyến, tra cứu hồ sơ, thử lại khi phát lỗi và hủy theo thời hạn sống (TTL) được trình bày bám sát mã nguồn thực tế, kèm một lượt chạy nền tái lập được với thời gian ảo và bộ điều phối tuần tự (không dùng lệnh ngủ theo thời gian thực).
+
+\subsection{Tổng quan và mục tiêu đặc tả tải}
+
+Luồng xử lý mô phỏng đường đi của một yêu cầu gửi thông báo OTP: tải được sinh từ tiến trình logic Nguồn (\code{SourceLP}), đi qua Cổng tiếp nhận (\code{GatewayLP}), Bộ điều phối (\code{DispatcherLP}), Kho hồ sơ (\code{ProfileStoreLP}) và Cụm kênh phát tin (\code{DeliveryLP}). Trên đường đi, yêu cầu có thể bị từ chối ngay tại cổng, hết hạn theo ngưỡng thời gian sống, rẽ nhánh sang tra cứu hồ sơ khi thiếu đệm, hoặc phát thành công sau một hay nhiều lượt thử lại.
+
+Việc làm rõ tải công việc giúp lý giải được các số đo hiệu năng: dòng đến quyết định cường độ tải đầu vào, phân phối thời gian phục vụ cùng số máy chủ quyết định năng lực xử lý, xác suất định tuyến chi phối tần suất ghé từng trạm, còn TTL và thử lại ảnh hưởng trực tiếp tới tỷ lệ hoàn tất và thời gian đáp ứng. Tải được đặc tả theo bốn khía cạnh:
+\begin{enumerate}
+\item \textbf{Cường độ và độ biến thiên dòng đến}: tốc độ đến $\lambda$ và chế độ lấy mẫu ngẫu nhiên hay đều đặn tất định.
+\item \textbf{Nhu cầu phục vụ và năng lực tài nguyên}: tốc độ phục vụ $\mu_i$, số máy chủ song song $c_i$ và sức chứa danh định tại từng trạm.
+\item \textbf{Định tuyến và biến thiên đường đi}: xác suất thiếu đệm, tùy chọn định tuyến không nhớ, tra cứu hồ sơ và xác suất thử lại khi phát lỗi.
+\item \textbf{Thời hạn sống và cửa sổ đo}: cơ chế hết hạn TTL, quy tắc hủy hợp tác, hạt giống ngẫu nhiên (\code{seed}), thời gian khởi động (\code{warmup}) và thời điểm kết thúc mô phỏng ảo.
+\end{enumerate}
+
+\textbf{Lý do chọn tải tổng hợp.} Thay vì dùng nhật ký lưu lượng thật (vốn khó kiểm soát và chứa dữ liệu nhạy cảm), mô phỏng dùng tải tổng hợp có tham số hóa để điều khiển trực tiếp tốc độ đến, độ biến thiên thời gian phục vụ, xác suất rẽ nhánh, dung lượng hàng đợi, tỷ lệ lỗi và thời hạn sống. Nhờ thay đổi độc lập từng tham số trong kịch bản tái lập được, ta dễ cô lập nút thắt cổ chai và quy kết nguyên nhân biến thiên về đúng đầu vào. Đây là mô hình biểu diễn hành vi đặc tả của hệ thống chứ không khẳng định là vết lưu lượng sản xuất thực tế.
+
+\textbf{Luồng sự kiện giữa năm tiến trình logic.} Hình~\ref{fig:wl_flow} vẽ lại luồng tương tác sự kiện thực tế giữa năm LP trong mã mô phỏng. \code{SourceLP} sinh sự kiện đến; \code{GatewayLP} kiểm tra sức chứa hữu hạn rồi phục vụ trước khi chuyển tiếp; \code{DispatcherLP} có thể đẩy thẳng sang \code{DeliveryLP} hoặc gửi truy vấn tới \code{ProfileStoreLP} rồi nhận lại ở lượt hai; \code{DeliveryLP} thử lại khi lỗi miễn là yêu cầu còn sống. Sự kiện hết hạn do \code{GatewayLP} đặt trước sẽ đánh dấu quá hạn và gọi hủy hợp tác tại LP đang giữ yêu cầu.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth,height=0.28\textheight,keepaspectratio]{figures/workload_event_flow.png}
+\caption{Luồng sự kiện mô phỏng OTP vẽ lại từ tương tác giữa các LP trong mã nguồn (nét đứt chỉ tương tác quá hạn và hủy)}\label{fig:wl_flow}
+\end{figure}
+
+\subsection{Mô hình dòng đến, phục vụ và định tuyến}
+
+\textbf{Dòng đến Poisson.} Ở cấu hình nền, \code{SourceLP} dùng tốc độ đến $\lambda = 80.0$ yêu cầu mỗi đơn vị thời gian mô phỏng. Khi không truyền danh sách thời điểm đến có sẵn và tắt chế độ tất định (\code{deterministic=False}), khoảng cách giữa hai yêu cầu liên tiếp được lấy mẫu theo phân phối mũ:
+\begin{equation}
+\Delta t = -\frac{\ln U}{\lambda}, \qquad U \sim \mathrm{Uniform}(0, 1),
+\end{equation}
+và sự kiện đến kế tiếp được đặt ở $t_{\text{next}} = t + \Delta t$, cho kỳ vọng khoảng cách đến:
+\begin{equation}
+E[\Delta t] = \frac{1}{\lambda} = \frac{1}{80} = 0.0125.
+\end{equation}
+Tham số $\lambda$ quy định cường độ trung bình dài hạn chứ không ép cứng số lượng yêu cầu trong từng khoảng ngắn; độ dao động đó là bản chất của dòng Poisson. Mã nguồn cũng hỗ trợ \code{deterministic=True} để cố định $\Delta t = 1/\lambda$, giúp tách riêng ảnh hưởng của biến thiên dòng đến khi cần so sánh.
+
+\textbf{Phân phối thời gian phục vụ và năng lực danh định.} Ở chế độ ngẫu nhiên, mỗi trạm lấy mẫu thời gian phục vụ theo phân phối mũ với tốc độ $\mu_i$ (trung bình $1/\mu_i$). Bảng~\ref{tab:wl_stations} liệt kê tài nguyên của bốn trạm: Cổng tiếp nhận là hàng đợi một máy chủ hữu hạn $K_1 = 15$ (tính cả yêu cầu đang xử lý và đang chờ; đến khi đủ 15 sẽ bị từ chối), còn ba trạm sau dùng nhiều máy chủ song song chia sẻ chung hàng đợi. Cần lưu ý $c_i \mu_i$ chỉ là tốc độ phục vụ gộp danh định chứ không phải thông lượng đo được, vì hiệu suất thực còn phụ thuộc vào số lần ghé trạm, xếp hàng, hủy quá hạn, thử lại và độ dài cửa sổ đo.
+
+\begin{table}[htbp]
+\centering
+\caption{Tham số trạm và năng lực phục vụ danh định}\label{tab:wl_stations}
+\small
+\begin{tabular}{llrrr}
+\toprule
+Trạm & Mô hình tài nguyên & Số máy chủ & Tốc độ $\mu_i$ & Danh định $c_i \mu_i$ \\
+\midrule
+Cổng tiếp nhận (1) & M/M/1/$K_1$ & 1 & 180.0 & 180.0 \\
+Bộ điều phối (2)   & M/M/$c_2$   & 2 & 125.0 & 250.0 \\
+Kho hồ sơ (3)      & M/M/$c_3$   & 4 & 30.0  & 120.0 \\
+Cụm kênh phát (4)  & M/M/$c_4$   & 6 & 25.0  & 150.0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Định tuyến và tra cứu hồ sơ.} Sau khi qua Trạm~1, yêu cầu tới \code{DispatcherLP} ở lượt thứ nhất và thực hiện phép thử Bernoulli với xác suất thiếu đệm $p = 0.40$. Nếu thiếu đệm (và yêu cầu chưa từng tra cứu), \code{DispatcherLP} gửi truy vấn tới \code{ProfileStoreLP} kèm đối tượng kết quả tương lai \code{ProfileLookupFuture} rồi giải phóng worker ngay để phục vụ yêu cầu khác. Khi hồ sơ trả về và yêu cầu vẫn còn sống, \code{ProfileLookupFuture} hoàn tất, yêu cầu quay lại hàng đợi \code{DispatcherLP} cho lượt điều phối thứ hai rồi mới đi sang \code{DeliveryLP}. Nếu bật tùy chọn \code{memoryless\_routing=True}, xác suất rẽ nhánh sang Kho hồ sơ sau mỗi lượt điều phối đổi thành:
+\begin{equation}
+r = \frac{p}{1 + p} = \frac{0.40}{1.40} \approx 0.2857,
+\end{equation}
+biến định tuyến thành phép chọn không nhớ khác với quy tắc tra cứu tối đa một lần ở cấu hình nền (\code{memoryless\_routing=False}).
+
+\subsection{Thử lại khi lỗi phát, thời hạn sống và thiết lập chạy nền}
+
+\textbf{Lỗi kết nối và thử lại.} \code{DeliveryLP} có $c_4 = 6$ kênh phát với xác suất lỗi kết nối $q = 0.15$ cho mỗi lượt phát. Khi một lượt phát kết thúc, phép thử Bernoulli quyết định thành công hay lỗi: nếu lỗi và yêu cầu vẫn còn sống (chưa quá hạn), một sự kiện thử lại được đặt ngay tại cùng dấu thời gian ảo để xếp hàng xử lý lại. Khi phát thành công, yêu cầu chuyển sang trạng thái \code{DONE} và ghi nhận thời gian đáp ứng. Cơ chế thử lại làm tăng số lượt ghé Trạm~4 và tổng nhu cầu phục vụ, đồng thời có thể kéo yêu cầu chạm ngưỡng quá hạn.
+
+\textbf{Thời hạn sống và hủy hợp tác.} Với \code{use\_ttl=True} và $\tau_{dl} = 0.300$, ngay khi \code{GatewayLP} tiếp nhận một yêu cầu tại thời điểm $t_{\text{accept}}$, hạn chót của nó được gán là:
+\begin{equation}
+t_{\text{deadline}} = t_{\text{accept}} + \tau_{dl},
+\end{equation}
+và một sự kiện quá hạn được lập lịch đúng tại $t_{\text{deadline}}$. Nếu lúc sự kiện này xảy ra mà yêu cầu vẫn ở trạng thái \code{ALIVE}, nó bị đánh dấu \code{EXPIRED}, gán thời điểm kết thúc bằng $t_{\text{deadline}}$, và bộ mô phỏng gọi \code{cancel\_request(req, now)} lên LP đang giữ yêu cầu. Việc hủy mang tính hợp tác: LP liên quan xóa yêu cầu khỏi hàng chờ hoặc hủy \code{ProfileLookupFuture}, còn các sự kiện đã lỡ đặt trước đó vẫn nằm trong hàng đợi sự kiện nhưng sẽ bị bỏ qua khi các hàm xử lý kiểm tra lại trạng thái và hạn chót (kể cả khi sự kiện quá hạn và sự kiện kết thúc phục vụ trùng dấu thời gian).
+
+\textbf{Hạt giống ngẫu nhiên, khởi động và thời gian ảo.} Cấu hình nền dùng \code{seed=202601}; năm LP nhận năm bộ sinh số tách biệt từ $\text{seed} \times 1000$ đến $\text{seed} \times 1000 + 4$ để bảo đảm tái lập kết quả. Thời gian khởi động mặc định của một lượt chạy nền đơn lẻ là $t_{\text{warmup}} = 5.0$ (sau mốc này các bộ đếm và thống kê trạm được đặt lại về 0) và thời điểm kết thúc là $\text{end} = 50.0$, nên độ dài cửa sổ đo là:
+\begin{equation}
+T_{\text{obs}} = \text{end} - t_{\text{warmup}} = 50.0 - 5.0 = 45.0.
+\end{equation}
+Bộ mô phỏng tịnh tiến thời gian ảo qua các sự kiện đã lập lịch chứ không dùng \code{time.sleep()}, nên thời gian chạy thực trên CPU tách biệt hoàn toàn với thời gian mô phỏng ảo. Toàn bộ giá trị mặc định của \code{NetworkConfig} được gom ở Bảng~\ref{tab:wl_cfg}.
+
+\begin{table}[htbp]
+\centering
+\caption{Các tham số mặc định của \code{NetworkConfig} ở cấu hình nền}\label{tab:wl_cfg}
+\small
+\begin{tabular}{lll}
+\toprule
+Tham số & Giá trị & Ý nghĩa \\
+\midrule
+\code{lam}     & 80.0   & Tốc độ yêu cầu đến \\
+\code{p}       & 0.40   & Xác suất thiếu đệm / rẽ nhánh tra cứu \\
+\code{q}       & 0.15   & Xác suất lỗi kết nối khi phát tin \\
+\code{tau_dl}  & 0.300  & Thời hạn sống TTL \\
+\code{k1}      & 15     & Sức chứa Cổng tiếp nhận \\
+\code{mu1}     & 180.0  & Tốc độ phục vụ Cổng tiếp nhận \\
+\code{c2}      & 2      & Số worker Bộ điều phối \\
+\code{mu2}     & 125.0  & Tốc độ phục vụ Bộ điều phối \\
+\code{c3}      & 4      & Số kết nối Kho hồ sơ \\
+\code{mu3}     & 30.0   & Tốc độ tra cứu Kho hồ sơ \\
+\code{c4}      & 6      & Số kênh Cụm kênh phát tin \\
+\code{mu4}     & 25.0   & Tốc độ phục vụ Cụm kênh phát tin \\
+\code{warmup}  & 5.0    & Thời gian khởi động \\
+\code{end}     & 50.0   & Thời điểm kết thúc mô phỏng ảo \\
+\code{seed}    & 202601 & Hạt giống ngẫu nhiên gốc \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Thực thi cấu hình nền và kết quả quan sát}
+
+Lượt chạy thử mẫu được thực hiện bằng lệnh \code{make run-apps EXAMPLE=apps.otp\_notification\_simulation}, khởi tạo năm LP dưới bộ điều phối tuần tự đến mốc thời gian ảo $50.0$. Bảng~\ref{tab:wl_obs} ghi nguyên văn các số đo xuất ra từ nhật ký chạy (Hình~\ref{fig:wl_log}), không làm tròn thêm ngoài định dạng hiển thị.
+
+\begin{table}[htbp]
+\centering
+\caption{Kết quả quan sát từ một lượt chạy cấu hình nền}\label{tab:wl_obs}
+\small
+\begin{tabular}{ll}
+\toprule
+Chỉ số & Giá trị quan sát \\
+\midrule
+\code{n_arr}            & 3564 \\
+\code{n_rej}            & 0 \\
+\code{n_exp}            & 32 \\
+\code{n_done}           & 3527 \\
+\code{n_in_sys}         & 5 \\
+\code{Ploss}            & 0.0 \\
+\code{Pexp}             & 0.008978675645342313 \\
+\code{Psucc}            & 0.9896184062850729 \\
+\code{Xeff}             & 78.37777777777778 \\
+\code{U1}               & 0.436743146500806 \\
+\code{U2}               & 0.44745800409718056 \\
+\code{U3}               & 0.2777485156256772 \\
+\code{U4}               & 0.6363413536840976 \\
+\code{Tresp.mean}       & 0.0883859946923502 \\
+\code{Tresp.std}        & 0.05612530901564159 \\
+\code{Tresp.p95}        & 0.19870296933733025 \\
+Events processed        & 39845 \\
+Wall time               & 0.2376 s \\
+Final time              & 49.9981 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth,height=0.35\textheight,keepaspectratio]{figures/workload_run_log.png}
+\caption{Nhật ký chạy cấu hình nền trên terminal}\label{fig:wl_log}
+\end{figure}
+
+Trong cửa sổ đo $45$ đơn vị thời gian sau khởi động, hệ thống nhận $3564$ yêu cầu và không từ chối yêu cầu nào (\code{Ploss = 0.0}). Có $32$ yêu cầu bị hủy quá hạn (\code{Pexp} chuẩn hóa theo số yêu cầu được nhận) và $3527$ yêu cầu phát thành công (\code{Psucc} chuẩn hóa theo tổng số yêu cầu đến), cho thông lượng hữu hiệu \code{Xeff = 78.3778}. Độ bận các trạm lần lượt từ \code{U1} đến \code{U4}, trong đó Cụm kênh phát tin đạt cao nhất (\code{U4 = 0.6363}), nhưng chỉ một lượt chạy đơn lẻ chưa đủ để kết luận tổng quát về nút thắt hay khoảng tin cậy. Thời gian đáp ứng \code{Tresp} được đo từ lúc Trạm~1 tiếp nhận ($t_{\text{acc}}$) đến khi phát xong, đạt trung bình $0.0884$, độ lệch chuẩn $0.0561$ và phân vị 95 bằng $0.1987$; tại thời điểm dừng còn $5$ yêu cầu đang ở trạng thái \code{ALIVE}.
+
+Về mặt thời gian thực thi, bộ mô phỏng xử lý $39\,845$ sự kiện chỉ trong $0.2376$~s thời gian thật trên CPU để đi hết $49.9981$ đơn vị thời gian ảo. Hai đại lượng này khác bản chất: thời gian thật phản ánh chi phí tính toán của máy tính, còn thời gian ảo mô tả tiến trình bên trong hệ thống được mô phỏng nên không được đọc nhầm thành độ trễ dịch vụ. Tóm lại, cấu hình tải nền đã kết hợp đầy đủ dòng đến Poisson, tiếp nhận hữu hạn, tài nguyên song song, tra cứu bất đồng bộ qua Future, thử lại và hết hạn TTL; muốn đánh giá sâu hơn về bão hòa, biến thiên hay nút thắt thì cần chạy nhiều lần lặp và quét các tham số tải có kiểm soát (như trình bày ở các mục kiểm định và thí nghiệm tiếp theo).
