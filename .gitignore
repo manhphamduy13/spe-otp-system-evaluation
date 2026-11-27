@@ -1,5 +1,12 @@
 __pycache__
-*.pdf
 *.zip
 *.docx
 HUONG_DAN_CHAY_CODE.md
+*.aux
+*.log
+*.out
+*.toc
+*.synctex.gz
+*.fdb_latexmk
+*.fls
+aes.pdf
