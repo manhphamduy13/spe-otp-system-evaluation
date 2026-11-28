@@ -14,7 +14,6 @@ from validation.single_queue import run_once
 WARMUP = 50.0
 T = 2000.0
 END = WARMUP + T
-N_MAX = 40
 LITTLE_TOL = 0.001
 OUT = "results/validation"
 
@@ -49,58 +48,50 @@ def binned(n_log, end, dt=1.0):
 
 
 def welch_plot(n_pilot=20, end=300.0, w=10):
-    fig, ax = plt.subplots(figsize=(8, 4))
+    fig, ax = plt.subplots(figsize=(5.2, 3.6))
     for name, lam, mu, c, k, th in (CFGS[0], CFGS[3]):
         ser = []
         for s in range(1, n_pilot + 1):
             r = run_once(lam, mu, c, k, seed=s, warmup=0.0, end=end, keep_n=True)
             ser.append(binned(r["n_log"], end))
-        ax.plot(S.welch(ser, w), label="%s (L lý thuyết = %.2f)" % (name, th["L"]))
+        ax.plot(S.moving_average_replications(ser, w), label="%s (L lý thuyết = %.2f)" % (name, th["L"]))
         ax.axhline(th["L"], ls=":", color="gray")
     ax.axvline(WARMUP, color="red", lw=1, label="warmup = %g s" % WARMUP)
     ax.set_xlabel("t (s)")
-    ax.set_ylabel("số khách trung bình (Welch, w = %d)" % w)
+    ax.set_ylabel("số khách trung bình\n(trung bình trượt, k = %d)" % w)
     ax.set_xlim(0, 150)
-    ax.legend()
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.24), ncol=1, fontsize=8, frameon=False)
     fig.tight_layout()
     path = os.path.join(OUT, "welch_single.png")
-    fig.savefig(path, dpi=120)
+    fig.savefig(path, dpi=120, bbox_inches="tight")
     plt.close(fig)
-    print("da ghi", path)
+    print("Saved", path)
 
 
-def reps(cfg, n):
+def reps(cfg, n, start=1):
     name, lam, mu, c, k, th = cfg
-    return [run_once(lam, mu, c, k, seed=s, warmup=WARMUP, end=END) for s in range(1, n + 1)]
+    return [run_once(lam, mu, c, k, seed=s, warmup=WARMUP, end=END) for s in range(start, start + n)]
 
 
 def check(cfg):
     name, lam, mu, c, k, th = cfg
     keys = [m for m in METRICS if m in th]
 
+    # fixed number of independent replications, seeds 1..N_REPS
     n = S.N_REPS
     rs = reps(cfg, n)
-    while n < N_MAX and any(S.need_more_reps([r[m] for r in rs]) for m in keys):
-        n += 10
-        rs = reps(cfg, n)
-
-    rerun = False
-    if not (all(S.covers(th[m], [r[m] for r in rs]) for m in keys) and little_ok(rs)):
-        rerun = True
-        n = max(n, S.N_RERUN)
-        rs = reps(cfg, n)
 
     rows = []
     for m in keys:
         xs = [r[m] for r in rs]
         mean, half, lo, hi = S.mean_ci(xs)
         rows.append([name, m, th[m], mean, lo, hi, S.rel_err(mean, th[m]),
-                     S.covers(th[m], xs), n, rerun])
+                     S.covers(th[m], xs), n])
 
     d = [r["L"] - r["lam_eff"] * r["W"] for r in rs]
     mean, half, lo, hi = S.mean_ci(d)
     rows.append([name, "L - lam_eff*W", 0.0, mean, lo, hi, little_rel(rs),
-                 little_ok(rs), n, rerun])
+                 little_ok(rs), n])
     return rows
 
 
@@ -114,7 +105,7 @@ def little_ok(rs):
 
 
 HEAD = ["hang_doi", "chi_so", "ly_thuyet", "mo_phong", "ci_duoi", "ci_tren",
-        "sai_so_tuong_doi", "khop", "n", "chay_lai"]
+        "sai_so_tuong_doi", "khop", "n"]
 
 
 def write_md(rows, path):
@@ -123,9 +114,9 @@ def write_md(rows, path):
         f.write("|---|---|---|---|---|---|---|---|\n")
         for r in rows:
             err = "%.3f%%" % (100 * r[6])
-            f.write("| %s | %s | %.4f | %.4f | [%.4f; %.4f] | %s | %s | %d%s |\n" % (
+            f.write("| %s | %s | %.4f | %.4f | [%.4f; %.4f] | %s | %s | %d |\n" % (
                 r[0], r[1], r[2], r[3], r[4], r[5], err,
-                "có" if r[7] else "**không**", r[8], " (chạy lại)" if r[9] else ""))
+                "có" if r[7] else "**không**", r[8]))
 
 
 def main():
@@ -133,7 +124,7 @@ def main():
     welch_plot()
     rows = []
     for cfg in CFGS:
-        print("dang chay", cfg[0])
+        print("running", cfg[0])
         rows += check(cfg)
     with open(os.path.join(OUT, "single_queues.csv"), "w", newline="", encoding="utf-8-sig") as f:
         wr = csv.writer(f)
@@ -141,7 +132,7 @@ def main():
         wr.writerows(rows)
     write_md(rows, os.path.join(OUT, "single_queues.md"))
     bad = [r for r in rows if not r[7]]
-    print("so phep so:", len(rows), "- khong khop:", len(bad))
+    print("comparisons:", len(rows), "- mismatches:", len(bad))
     for r in bad:
         print("  ", r[0], r[1])
 

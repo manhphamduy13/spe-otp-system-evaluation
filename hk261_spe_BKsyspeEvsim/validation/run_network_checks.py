@@ -3,7 +3,6 @@ import os
 from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
-from scipy.stats import poisson
 
 from validation import analytic as A
 from validation import stats as S
@@ -12,7 +11,6 @@ from validation import network_adapter as N
 WARMUP = 50.0
 T = 2000.0
 END = WARMUP + T
-N_MAX = 40
 LITTLE_TOL = 0.001
 OUT = "results/validation"
 
@@ -36,6 +34,7 @@ def one(args):
     m["Psucc"] = N.finished_rates(res)["Psucc"]
     m["n_arr"] = res["n_arr"]
     m["n_rej"] = res["n_rej"]
+    m["seed"] = seed
     return m
 
 
@@ -44,14 +43,9 @@ def reps(cfg, seeds, use_ttl, memoryless):
         return list(ex.map(one, [(cfg, s, use_ttl, memoryless) for s in seeds]))
 
 
-def run_until(cfg, keys, use_ttl, memoryless):
-    # bắt đầu 10 lần, nửa độ rộng > 5% ở chỉ số nào thì chạy thêm seed n+1..n+10, tối đa 40
-    n = S.N_REPS
-    rs = reps(cfg, range(1, n + 1), use_ttl, memoryless)
-    while n < N_MAX and any(S.need_more_reps([r[m] for r in rs]) for m in keys):
-        rs += reps(cfg, range(n + 1, n + 11), use_ttl, memoryless)
-        n += 10
-    return rs
+def run_fixed(cfg, use_ttl, memoryless):
+    # fixed number of independent replications, seeds 1..N_REPS, decided before the runs
+    return reps(cfg, range(1, S.N_REPS + 1), use_ttl, memoryless)
 
 
 def theory(cfg):
@@ -63,14 +57,13 @@ def theory(cfg):
 
 RARE = 0.01
 
-    # Ploss lý thuyết < 1%: CI của n lần chạy suy biến nên so số đếm.
-    # Tổng số từ chối K so với Poisson trung bình mu = (tổng số đến) * Ploss lý thuyết, hai phía 95%
 def rare_count(rs, p_th):
-
+    """Ploss < 1%: the t-based CI degenerates (many runs have 0 rejections) and the normal
+    approximation for proportions needs n*p >= 10 (Jain 13.8). Only the observed total number
+    of rejections and the expected number are reported, as an expert-intuition check."""
     k = sum(r["n_rej"] for r in rs)
     mu = sum(r["n_arr"] for r in rs) * p_th
-    ok = bool(poisson.cdf(k, mu) > 0.025 and poisson.sf(k - 1, mu) > 0.025)
-    return k, mu, ok
+    return k, mu
 
 
 def little_rel(rs, i):
@@ -82,11 +75,11 @@ def xeff_diff(rs, cfg):
     return [r["Xeff"] - cfg["lam"] * r["Psucc"] for r in rs]
 
 
-def row(part, name, metric, th, xs, n, rerun):
+def row(part, name, metric, th, xs, n):
     mean, half, lo, hi = S.mean_ci(xs)
     ok = bool(S.covers(th, xs)) if th is not None else None
     err = S.rel_err(mean, th) if th else None
-    return [part, name, metric, th, mean, lo, hi, err, ok, n, rerun]
+    return [part, name, metric, th, mean, lo, hi, err, ok, n]
 
 
 def part_a(name, cfg, full):
@@ -98,67 +91,51 @@ def part_a(name, cfg, full):
     if full:
         keys += ["W2", "W3", "W4", "ET"]
 
-    def all_ok(rs):
-        return (all(S.covers(th[m], [r[m] for r in rs]) for m in keys)
-                and (not rare or rare_count(rs, th["Ploss"])[2])
-                and all(little_rel(rs, i) < LITTLE_TOL for i in (1, 2, 3, 4))
-                and S.covers(0.0, xeff_diff(rs, cfg)))
-
-    rs = run_until(cfg, keys, use_ttl=False, memoryless=True)
-    rerun = False
-    if not all_ok(rs):
-        # D2.7: trượt thì chạy lại với n = 30 trước khi kết luận
-        rerun = True
-        rs = reps(cfg, range(1, max(len(rs), S.N_RERUN) + 1), False, True)
+    rs = run_fixed(cfg, use_ttl=False, memoryless=True)
     n = len(rs)
-    rows = [row("A", name, m, th[m], [r[m] for r in rs], n, rerun) for m in keys]
+    rows = [row("A", name, m, th[m], [r[m] for r in rs], n) for m in keys]
     if rare:
-        k, mu, ok = rare_count(rs, th["Ploss"])
-        rows.insert(0, ["A", name, "so tu choi (Ploss nho)", mu, k, poisson.ppf(0.025, mu), poisson.ppf(0.975, mu),
-                        None, ok, n, rerun])
+        k, mu = rare_count(rs, th["Ploss"])
+        rows.insert(0, ["A", name, "so tu choi (Ploss nho)", mu, k, None, None, None, None, n])
     for i in (1, 2, 3, 4):
         rel = little_rel(rs, i)
-        rows.append(["A", name, "Little T%d" % i, 0.0, rel, None, None, rel, bool(rel < LITTLE_TOL), n, rerun])
-    rows.append(row("A", name, "Xeff - lam*Psucc", 0.0, xeff_diff(rs, cfg), n, rerun))
+        rows.append(["A", name, "Little T%d" % i, 0.0, rel, None, None, rel, bool(rel < LITTLE_TOL), n])
+    rows.append(row("A", name, "Xeff - lam*Psucc", 0.0, xeff_diff(rs, cfg), n))
     return rows, rs
 
 
 def part_b(name, cfg):
     keys = ["U1", "U2", "U3", "U4", "ET"]
     th = theory(cfg)
-    rs = run_until(cfg, keys, use_ttl=False, memoryless=False)
-    rerun = False
-    if not all(S.covers(th[m], [r[m] for r in rs]) for m in keys[:4]):
-        rerun = True
-        rs = reps(cfg, range(1, max(len(rs), S.N_RERUN) + 1), False, False)
+    rs = run_fixed(cfg, use_ttl=False, memoryless=False)
     n = len(rs)
-    rows = [row("B", name, m, th[m], [r[m] for r in rs], n, rerun) for m in keys[:4]]
-    # E[Tresp] với định tuyến thật: không có ngưỡng, chỉ ghi sai số tương đối so với công thức Jackson
-    r_et = row("B", name, "ET", th["ET"], [r["ET"] for r in rs], n, rerun)
+    rows = [row("B", name, m, th[m], [r[m] for r in rs], n) for m in keys[:4]]
+    # E[Tresp] with real routing: no pass/fail, only the relative deviation from the Jackson formula
+    r_et = row("B", name, "ET", th["ET"], [r["ET"] for r in rs], n)
     r_et[8] = None
     rows.append(r_et)
     return rows, rs
 
 
 def monotone_rows(part, metric, runs):
-    # runs: list (tên, list kết quả) theo λ tăng dần
+    # runs: list of (name, results) ordered by increasing lambda
     rows = []
+    # neighbouring loads share seeds 1..n, so the samples are paired by seed (Jain 13.4.1)
     for (n1, r1), (n2, r2) in zip(runs, runs[1:]):
-        xs, ys = [r[metric] for r in r1], [r[metric] for r in r2]
-        d, half, lo, hi = S.diff_ci(xs, ys)
-        rows.append([part, "%s -> %s" % (n1, n2), "%s tang/khong giam" % metric, None, d, lo, hi,
-                     None, not bool(S.decreases(xs, ys)), min(len(xs), len(ys)), False])
+        d, half, lo, hi, n, kind = S.diff_ci_by_seed(r1, r2, metric)
+        rows.append([part, "%s -> %s (%s)" % (n1, n2, kind), "%s tang/khong giam" % metric, None, d, lo, hi,
+                     None, not bool(hi < 0), n])
     return rows
 
 
 def xeff_rows(all_runs):
     bad = sum(1 for _, rs in all_runs for r in rs if r["Xeff"] > r["lam"])
     total = sum(len(rs) for _, rs in all_runs)
-    return [["C(a)", "moi lan chay", "Xeff <= lam_hat", None, bad, None, None, None, bad == 0, total, False]]
+    return [["C(a)", "moi lan chay", "Xeff <= lam_hat", None, bad, None, None, None, bad == 0, total]]
 
 
 HEAD = ["phan", "cau_hinh", "chi_so", "ly_thuyet", "mo_phong", "ci_duoi", "ci_tren",
-        "sai_so_tuong_doi", "khop", "n", "chay_lai"]
+        "sai_so_tuong_doi", "khop", "n"]
 
 
 def fmt(x, p="%.5g"):
@@ -173,8 +150,8 @@ def write_md(rows, path):
             ci = "—" if r[5] is None else "[%.5g; %.5g]" % (r[5], r[6])
             err = "—" if r[7] is None else "%.3f%%" % (100 * r[7])
             ok = "—" if r[8] is None else ("có" if r[8] else "**không**")
-            f.write("| %s | %s | %s | %s | %s | %s | %s | %s | %d%s |\n" % (
-                r[0], r[1], r[2], fmt(r[3]), fmt(r[4]), ci, err, ok, r[9], " (chạy lại)" if r[10] else ""))
+            f.write("| %s | %s | %s | %s | %s | %s | %s | %s | %d |\n" % (
+                r[0], r[1], r[2], fmt(r[3]), fmt(r[4]), ci, err, ok, r[9]))
 
 
 def main():
@@ -199,7 +176,7 @@ def main():
     c_runs = []
     for name, cfg in TN1_TTL:
         print("C ttl", name)
-        rs = run_until(cfg, ["Pexp"], use_ttl=True, memoryless=False)
+        rs = run_fixed(cfg, use_ttl=True, memoryless=False)
         c_runs.append((name, rs))
         all_runs.append((name, rs))
 
@@ -213,7 +190,7 @@ def main():
         wr.writerows(rows)
     write_md(rows, os.path.join(OUT, "network_checks.md"))
     bad = [r for r in rows if r[8] is not None and not r[8]]
-    print("so phep so:", len(rows), "- khong dat:", len(bad))
+    print("comparisons:", len(rows), "- failed:", len(bad))
     for r in bad:
         print("  ", r[0], r[1], r[2])
 

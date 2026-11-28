@@ -102,34 +102,33 @@ def network(cfg):
     return out
 
 
-def tn_configs():
-    # các cấu hình TN1 - TN5 trong README phân công
+def experiment_configs():
+    """Configurations run by apps/run_experiments.py (Phase 1, Phase 2, sensitivity)."""
     rows = []
 
-    def add(tn, **chg):
+    def add(exp, **chg):
         cfg = dict(BASE)
         cfg.update(chg)
-        rows.append((tn, cfg))
+        rows.append((exp, cfg))
 
-    for lam in range(40, 161, 20):
-        add("TN1", lam=lam)
-    for lam in (80, 100, 120):
-        for c4 in range(4, 9):
-            add("TN2", lam=lam, c4=c4)
-    for lam in (80, 120):
-        add("TN3", lam=lam)
-    for p in (0.2, 0.4, 0.6, 0.8):
-        add("TN4-p", p=p)
-    for q in (0.05, 0.15, 0.25, 0.35):
-        add("TN4-q", q=q)
-    # tau không có trong mô hình giải tích nên mọi mức tau cho cùng một kết quả
-    for tau in (0.1, 0.2, 0.3, 0.5):
-        add("TN4-tau", tau=tau)
+    # Phase 1: 2^2 r factorial, lambda in {80, 140} x c4 in {7, 10}
+    for c4 in (7, 10):
+        for lam in (80, 140):
+            add("Phase1", lam=lam, c4=c4)
+    # Phase 2: grid lambda = 40..160 (step 20) x c4 in {4, 6, 8, 10}
+    for c4 in (4, 6, 8, 10):
+        for lam in range(40, 161, 20):
+            add("Phase2", lam=lam, c4=c4)
+    # Sensitivity: one parameter at a time around the base configuration
+    for p in (0.2, 0.4, 0.6):
+        add("Sens-p", p=p)
+    for q in (0.05, 0.15, 0.30):
+        add("Sens-q", q=q)
+    # tau_dl is not part of the analytic model, so every level gives the same values
+    for tau in (0.15, 0.30, 0.60):
+        add("Sens-tau", tau=tau)
     for k1 in (5, 10, 15, 30):
-        add("TN4-K1", lam=150, k1=k1)
-    for c4 in (4, 8):
-        for lam in (60, 120):
-            add("TN5", lam=lam, c4=c4)
+        add("Sens-K1", lam=140, k1=k1, c4=10)
     return rows
 
 
@@ -158,13 +157,13 @@ def to_row(r):
 
 def main(out_dir="results/validation"):
     os.makedirs(out_dir, exist_ok=True)
-    path = os.path.join(out_dir, "analytic_tn.csv")
+    path = os.path.join(out_dir, "analytic_experiments.csv")
     # utf-8-sig để Excel đọc đúng tiếng Việt
     with open(path, "w", newline="", encoding="utf-8-sig") as f:
         wr = csv.writer(f)
-        wr.writerow(["tn"] + IN_COLS + OUT_COLS)
-        for tn, cfg in tn_configs():
-            wr.writerow([tn] + [cfg[c] for c in IN_COLS] + to_row(network(cfg)))
+        wr.writerow(["experiment"] + IN_COLS + OUT_COLS)
+        for exp, cfg in experiment_configs():
+            wr.writerow([exp] + [cfg[c] for c in IN_COLS] + to_row(network(cfg)))
     print("da ghi", path)
 
 

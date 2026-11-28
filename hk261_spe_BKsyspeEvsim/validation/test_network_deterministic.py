@@ -27,6 +27,10 @@ def routes(tr):
     return r
 
 
+def req_objs(tr):
+    return {payload["req"].rid: payload["req"] for *_, payload in tr.rows if "req" in payload}
+
+
 def test_L1():
     res, tr = det([0.0], p=0, q=0)
     assert same(res["tresp"][0], 1 / 180 + 1 / 125 + 1 / 25)
@@ -41,6 +45,8 @@ def test_L2():
     assert res["reqs"][0]["n_query"] == 1
     assert routes(tr)[res["reqs"][0]["rid"]] == [1, 2, 3, 2, 4]
     assert tr.time_ok()
+    fut = req_objs(tr)[res["reqs"][0]["rid"]].profile_fut
+    assert fut.done() and not fut.cancelled()
 
 
 def test_L3():
@@ -76,6 +82,8 @@ def test_H3():
     assert same(res["st"][3]["busy_time"], 0.4)
     assert all(q["n_dispatch"] == 1 for q in res["reqs"])
     assert tr.time_ok()
+    # hết hạn ở Trạm 3 thì future của truy vấn hồ sơ phải bị hủy
+    assert all(r.profile_fut.cancelled() for r in req_objs(tr).values())
 
 
 def test_H4():
