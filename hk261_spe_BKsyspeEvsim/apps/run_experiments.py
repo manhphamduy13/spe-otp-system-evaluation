@@ -55,8 +55,10 @@ BASE_CONFIG = {
     "mu3": 30.0,
     "c4": 6,
     "mu4": 25.0,
-    "sim_time": 100.0,
-    "warmup_time": 10.0,
+    # warmup = 50 s follows the Welch plots used for validation (report section 1.5);
+    # the measurement window is sim_time - warmup_time = 200 s per replication
+    "sim_time": 250.0,
+    "warmup_time": 50.0,
 }
 
 METRICS = [
@@ -74,36 +76,18 @@ METRICS = [
 ]
 
 T_TABLE_95 = {
-    1: 12.706,
-    2: 4.303,
-    3: 3.182,
-    4: 2.776,
-    5: 2.571,
-    6: 2.447,
-    7: 2.365,
-    8: 2.306,
-    9: 2.262,
-    10: 2.228,
-    11: 2.201,
-    12: 2.179,
-    13: 2.160,
-    14: 2.145,
-    15: 2.131,
-    16: 2.120,
-    17: 2.110,
-    18: 2.101,
-    19: 2.093,
-    20: 2.086,
-    21: 2.080,
-    22: 2.074,
-    23: 2.069,
-    24: 2.064,
-    25: 2.060,
-    26: 2.056,
-    27: 2.052,
-    28: 2.048,
-    29: 2.045,
-    30: 2.042,
+    1: 12.706, 2: 4.303, 3: 3.182, 4: 2.776, 5: 2.571,
+    6: 2.447, 7: 2.365, 8: 2.306, 9: 2.262, 10: 2.228,
+    11: 2.201, 12: 2.179, 13: 2.160, 14: 2.145, 15: 2.131,
+    16: 2.120, 17: 2.110, 18: 2.101, 19: 2.093, 20: 2.086,
+    21: 2.080, 22: 2.074, 23: 2.069, 24: 2.064, 25: 2.060,
+    26: 2.056, 27: 2.052, 28: 2.048, 29: 2.045, 30: 2.042,
+    31: 2.040, 32: 2.037, 33: 2.035, 34: 2.032, 35: 2.030,
+    36: 2.028, 37: 2.026, 38: 2.024, 39: 2.023, 40: 2.021,
+    41: 2.020, 42: 2.018, 43: 2.017, 44: 2.015, 45: 2.014,
+    46: 2.013, 47: 2.012, 48: 2.011, 49: 2.010, 50: 2.009,
+    51: 2.008, 52: 2.007, 53: 2.006, 54: 2.005, 55: 2.004,
+    56: 2.003, 57: 2.002, 58: 2.002, 59: 2.001, 60: 2.000,
 }
 
 
@@ -115,10 +99,8 @@ def mean_ci95(values):
     if n == 1:
         return m, 0.0
     var = sum((x - m) ** 2 for x in values) / (n - 1)
-    sd = math.sqrt(var)
     t_val = T_TABLE_95.get(n - 1, 1.96)
-    ci = t_val * sd / math.sqrt(n)
-    return m, ci
+    return m, t_val * math.sqrt(var) / math.sqrt(n)
 
 
 def _run_single_rep(task):
@@ -126,26 +108,32 @@ def _run_single_rep(task):
     return sim_fn(**run_cfg)
 
 
-def run_replications(sim_fn, cfg, reps, base_seed, workers=1):
+def _run_batch(sim_fn, cfg, n_reps, start_seed, workers=1):
     tasks = []
-    for r in range(reps):
+    for r in range(n_reps):
         run_cfg = dict(cfg)
-        run_cfg["seed"] = base_seed + r
+        run_cfg["seed"] = start_seed + r
         tasks.append((sim_fn, run_cfg))
+    if workers > 1 and n_reps > 1:
+        with ProcessPoolExecutor(max_workers=min(workers, n_reps)) as pool:
+            return list(pool.map(_run_single_rep, tasks))
+    return [_run_single_rep(t) for t in tasks]
 
-    if workers > 1 and reps > 1:
-        with ProcessPoolExecutor(max_workers=min(workers, reps)) as pool:
-            raw_runs = list(pool.map(_run_single_rep, tasks))
-    else:
-        raw_runs = [_run_single_rep(t) for t in tasks]
 
+def _summarize_runs(raw_runs):
     summary = {}
     for m in METRICS:
-        vals = [run[m] for run in raw_runs]
-        mean_val, ci_val = mean_ci95(vals)
+        mean_val, ci_val = mean_ci95([run[m] for run in raw_runs])
         summary[f"{m}_mean"] = round(mean_val, 6)
         summary[f"{m}_ci95"] = round(ci_val, 6)
-    return summary, raw_runs
+    summary["reps"] = len(raw_runs)
+    return summary
+
+
+def run_replications(sim_fn, cfg, reps, base_seed, workers=1):
+    """Fixed number of independent replications with seeds base_seed .. base_seed + reps - 1."""
+    raw_runs = _run_batch(sim_fn, cfg, reps, base_seed, workers)
+    return _summarize_runs(raw_runs), raw_runs
 
 
 def make_row(exp_name, vary_param, vary_val, cfg, summary):
@@ -164,98 +152,64 @@ def make_row(exp_name, vary_param, vary_val, cfg, summary):
     return row
 
 
-def run_exp1(sim_fn, reps, base_seed, workers=1):
-    print("Exp 1: Workload sweep (lambda = 40 - 160 req/s)")
-    rows = []
-    for lam in range(40, 161, 20):
-        cfg = dict(BASE_CONFIG)
-        cfg["lam"] = float(lam)
-        summary, _ = run_replications(sim_fn, cfg, reps, base_seed, workers)
-        rows.append(make_row("Exp1_workload_sweep", "lam", lam, cfg, summary))
-    return rows
+def compute_anova_2x2(cell_runs, metric, log=False):
+    """2^2 r factorial analysis with the sign-table method.
 
-
-def run_exp2(sim_fn, reps, base_seed, workers=1):
-    print("Exp 2: Delivery channel sizing (c4 = 4 - 8, lambda = 80, 100, 120)")
-    rows = []
-    for lam in [80.0, 100.0, 120.0]:
-        for c4 in [4, 5, 6, 7, 8]:
-            cfg = dict(BASE_CONFIG)
-            cfg["lam"] = lam
-            cfg["c4"] = c4
-            summary, _ = run_replications(sim_fn, cfg, reps, base_seed, workers)
-            rows.append(
-                make_row("Exp2_c4_sizing", f"c4_at_lam_{int(lam)}", c4, cfg, summary)
-            )
-    return rows
-
-
-def run_exp3(sim_fn, reps, base_seed, workers=1):
-    print("Exp 3: Component utilization & bottleneck (lambda = 80, 120)")
-    rows = []
-    for lam in [80.0, 120.0]:
-        cfg = dict(BASE_CONFIG)
-        cfg["lam"] = lam
-        summary, _ = run_replications(sim_fn, cfg, reps, base_seed, workers)
-        rows.append(make_row("Exp3_utilization", "lam", lam, cfg, summary))
-    return rows
-
-
-def run_exp4(sim_fn, reps, base_seed, workers=1):
-    print("Exp 4: Sensitivity analysis (p, q, tau_dl, K1)")
-    rows = []
-    sweeps = [
-        ("p", [0.2, 0.4, 0.6, 0.8], 80.0),
-        ("q", [0.05, 0.15, 0.25, 0.35], 80.0),
-        ("tau_dl", [100.0, 200.0, 300.0, 500.0], 80.0),
-        ("K1", [5, 10, 15, 30], 150.0),
-    ]
-    for param, values, lam_val in sweeps:
-        for val in values:
-            cfg = dict(BASE_CONFIG)
-            cfg["lam"] = lam_val
-            cfg[param] = val
-            summary, _ = run_replications(sim_fn, cfg, reps, base_seed, workers)
-            rows.append(make_row("Exp4_sensitivity", param, val, cfg, summary))
-    return rows
-
-
-def compute_anova_2x2(cell_runs, metric):
+    cell_runs[(i, j)] holds the replications of the cell with factor A (lambda) at level i
+    and factor B (c4) at level j, level 0 = low, 1 = high. With log=True the analysis is done
+    on ln(y). Returns (anova_row, residual_rows), or None when log is requested and some
+    value is <= 0.
+    """
     r = len(cell_runs[(0, 0)])
-    all_vals = []
-    cell_means = {}
-    for i in (0, 1):
-        for j in (0, 1):
-            vals = [run[metric] for run in cell_runs[(i, j)]]
-            cell_means[(i, j)] = sum(vals) / r
-            all_vals.extend(vals)
+    y = {}
+    for k, runs in cell_runs.items():
+        vals = [run[metric] for run in runs]
+        if log:
+            if min(vals) <= 0.0:
+                return None
+            vals = [math.log(v) for v in vals]
+        y[k] = vals
+    m = {k: sum(v) / r for k, v in y.items()}
 
-    grand_mean = sum(all_vals) / len(all_vals)
-    a_means = {
-        0: (cell_means[(0, 0)] + cell_means[(0, 1)]) / 2.0,
-        1: (cell_means[(1, 0)] + cell_means[(1, 1)]) / 2.0,
-    }
-    b_means = {
-        0: (cell_means[(0, 0)] + cell_means[(1, 0)]) / 2.0,
-        1: (cell_means[(0, 1)] + cell_means[(1, 1)]) / 2.0,
-    }
+    # sign table: x_A = -1/+1 for lambda low/high, x_B = -1/+1 for c4 low/high
+    def sgn(level):
+        return 1.0 if level else -1.0
 
-    ssa = 2 * r * sum((a_means[i] - grand_mean) ** 2 for i in (0, 1))
-    ssb = 2 * r * sum((b_means[j] - grand_mean) ** 2 for j in (0, 1))
-    ssab = r * sum(
-        (cell_means[(i, j)] - a_means[i] - b_means[j] + grand_mean) ** 2
-        for i in (0, 1)
-        for j in (0, 1)
-    )
+    q0 = sum(m.values()) / 4.0
+    qA = sum(sgn(i) * m[(i, j)] for (i, j) in m) / 4.0
+    qB = sum(sgn(j) * m[(i, j)] for (i, j) in m) / 4.0
+    qAB = sum(sgn(i) * sgn(j) * m[(i, j)] for (i, j) in m) / 4.0
+
+    transform = "log" if log else "none"
+    resid_rows = []
     sse = 0.0
-    for i in (0, 1):
-        for j in (0, 1):
-            for run in cell_runs[(i, j)]:
-                sse += (run[metric] - cell_means[(i, j)]) ** 2
+    for (i, j), vals in sorted(y.items()):
+        for rep_idx, v in enumerate(vals):
+            e = v - m[(i, j)]
+            sse += e ** 2
+            resid_rows.append({
+                "metric": metric, "transform": transform, "cell_i": i, "cell_j": j,
+                "rep": rep_idx, "fitted": round(m[(i, j)], 9), "residual": round(e, 9),
+            })
 
+    ssa = 4 * r * qA ** 2
+    ssb = 4 * r * qB ** 2
+    ssab = 4 * r * qAB ** 2
     sst = ssa + ssb + ssab + sse
+
     df_err = 4 * (r - 1)
     mse = sse / df_err if df_err > 0 else 0.0
+    se = math.sqrt(mse)
+    t_val = T_TABLE_95.get(df_err, 1.96)
+    ci_q = t_val * se / math.sqrt(4 * r)
+
+    # spread check: largest / smallest cell standard deviation. A large ratio that grows
+    # with the cell mean suggests the log transform.
+    def _sd(vals, mean_val):
+        return math.sqrt(sum((v - mean_val) ** 2 for v in vals) / (r - 1)) if r > 1 else 0.0
+
+    sds = [_sd(y[k], m[k]) for k in y]
+    sd_ratio = (max(sds) / min(sds)) if min(sds) > 0 else float("inf")
 
     def pct(ss):
         return (ss / sst * 100.0) if sst > 0 else 0.0
@@ -263,62 +217,120 @@ def compute_anova_2x2(cell_runs, metric):
     def f_stat(ss):
         return (ss / mse) if mse > 0 else 0.0
 
-    return {
+    def signif(q):
+        return int(abs(q) > ci_q)
+
+    row = {
         "metric": metric,
-        "SSA_c4": round(ssa, 6),
-        "SSB_lam": round(ssb, 6),
+        "transform": transform,
+        "r": r,
+        "q0": round(q0, 6),
+        "qA_lam": round(qA, 6),
+        "qB_c4": round(qB, 6),
+        "qAB_inter": round(qAB, 6),
+        "ci95_q": round(ci_q, 6),
+        "se": round(se, 6),
+        "sig_lam": signif(qA),
+        "sig_c4": signif(qB),
+        "sig_inter": signif(qAB),
+        "SSA_lam": round(ssa, 6),
+        "SSB_c4": round(ssb, 6),
         "SSAB_inter": round(ssab, 6),
         "SSE_error": round(sse, 6),
         "SST": round(sst, 6),
-        "pct_c4": round(pct(ssa), 2),
-        "pct_lam": round(pct(ssb), 2),
+        "pct_lam": round(pct(ssa), 2),
+        "pct_c4": round(pct(ssb), 2),
         "pct_inter": round(pct(ssab), 2),
         "pct_error": round(pct(sse), 2),
-        "F_c4": round(f_stat(ssa), 3),
-        "F_lam": round(f_stat(ssb), 3),
+        "F_lam": round(f_stat(ssa), 3),
+        "F_c4": round(f_stat(ssb), 3),
         "F_inter": round(f_stat(ssab), 3),
+        "sd_ratio": round(sd_ratio, 3),
     }
+    return row, resid_rows
 
 
-def run_exp5(sim_fn, reps, base_seed, workers=1):
-    print(
-        f"Exp 5: 2^2*r Factorial ANOVA (c4={{4,8}}, lambda={{60,120}}, r={reps})"
-    )
-    c4_levels = [4, 8]
-    lam_levels = [60.0, 120.0]
+PHASE1_LAM = (80.0, 140.0)
+PHASE1_C4 = (7, 10)
+ANOVA_METRICS = ("X_eff", "P_succ", "P_exp", "T_resp_mean")
+
+
+def run_phase1_factorial(sim_fn, reps, base_seed, workers=1):
+    print(f"Phase 1: 2^2 r factorial (lam={PHASE1_LAM}, c4={PHASE1_C4}, r={reps})")
+    keys = [(i, j) for j in (0, 1) for i in (0, 1)]
+    cfgs, cell_runs, summaries = {}, {}, {}
+    for idx, (i, j) in enumerate(keys):
+        cfg = dict(BASE_CONFIG)
+        cfg["lam"] = PHASE1_LAM[i]
+        cfg["c4"] = PHASE1_C4[j]
+        cfgs[(i, j)] = cfg
+        cell_runs[(i, j)] = _run_batch(sim_fn, cfg, reps, base_seed + idx * 1000, workers)
+        summaries[(i, j)] = _summarize_runs(cell_runs[(i, j)])
 
     exp_rows = []
-    cell_runs = {}
-    for i, c4 in enumerate(c4_levels):
-        for j, lam in enumerate(lam_levels):
+    for k in keys:
+        lam, c4 = cfgs[k]["lam"], cfgs[k]["c4"]
+        exp_rows.append(make_row("Phase1_factorial_2x2", f"lam={int(lam)}_c4={c4}",
+                                 f"({int(lam)},{c4})", cfgs[k], summaries[k]))
+
+    anova_rows, resid_rows = [], []
+    for metric in ANOVA_METRICS:
+        for log in (False, True):
+            out = compute_anova_2x2(cell_runs, metric, log=log)
+            if out is None:
+                print(f"  skip log({metric}): some values <= 0")
+                continue
+            row, resid = out
+            row["lam_levels"] = f"{int(PHASE1_LAM[0])}/{int(PHASE1_LAM[1])}"
+            row["c4_levels"] = f"{PHASE1_C4[0]}/{PHASE1_C4[1]}"
+            anova_rows.append(row)
+            for e in resid:
+                e["lam"] = PHASE1_LAM[e.pop("cell_i")]
+                e["c4"] = PHASE1_C4[e.pop("cell_j")]
+            resid_rows.extend(resid)
+    return exp_rows, anova_rows, resid_rows
+
+
+def run_phase2_grid(sim_fn, reps, base_seed, workers=1):
+    print("Phase 2: grid sweep (lam=40..160, c4 in {4,6,8,10})")
+    lams = [40.0, 60.0, 80.0, 100.0, 120.0, 140.0, 160.0]
+    rows = []
+    for c4 in (4, 6, 8, 10):
+        for lam in lams:
             cfg = dict(BASE_CONFIG)
-            cfg["c4"] = c4
             cfg["lam"] = lam
-            summary, raw_runs = run_replications(
-                sim_fn, cfg, reps, base_seed + (i * 2 + j) * 100, workers
-            )
-            cell_runs[(i, j)] = raw_runs
-            exp_rows.append(
-                make_row(
-                    "TN5_factorial_2x2",
-                    f"c4={c4}_lam={int(lam)}",
-                    f"({c4},{int(lam)})",
-                    cfg,
-                    summary,
-                )
-            )
+            cfg["c4"] = c4
+            summary, _ = run_replications(sim_fn, cfg, reps, base_seed, workers)
+            rows.append(make_row("Phase2_grid", f"c4={c4}", lam, cfg, summary))
+    return rows
 
-    anova_rows = []
-    for metric in ["X_eff", "P_succ", "P_exp", "T_resp_mean"]:
-        anova_rows.append(compute_anova_2x2(cell_runs, metric))
 
-    return exp_rows, anova_rows
+def run_sensitivity(sim_fn, reps, base_seed, workers=1):
+    print("Sensitivity: one-at-a-time sweeps (p, q, tau_dl, K1)")
+    sweeps = [
+        ("p", [0.2, 0.4, 0.6], 80.0, 6),
+        ("q", [0.05, 0.15, 0.30], 80.0, 6),
+        ("tau_dl", [150.0, 300.0, 600.0], 80.0, 6),
+        ("K1", [5, 10, 15, 30], 140.0, 10),
+    ]
+    rows = []
+    for param, values, lam_val, c4_val in sweeps:
+        for val in values:
+            cfg = dict(BASE_CONFIG)
+            cfg["lam"] = lam_val
+            cfg["c4"] = c4_val
+            cfg[param] = val
+            summary, _ = run_replications(sim_fn, cfg, reps, base_seed, workers)
+            rows.append(make_row("Sensitivity", param, val, cfg, summary))
+    return rows
 
 
 def save_csv(path, rows):
     if not rows:
         return
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+    out_dir = os.path.dirname(path)
+    if out_dir:
+        os.makedirs(out_dir, exist_ok=True)
     fieldnames = list(rows[0].keys())
     with open(path, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
@@ -331,54 +343,43 @@ def main():
     parser = argparse.ArgumentParser(
         description="Run OTP notification simulation experiments"
     )
-    parser.add_argument(
-        "--reps", type=int, default=10, help="Number of replications per configuration"
-    )
-    parser.add_argument("--seed", type=int, default=42, help="Base random seed")
-    parser.add_argument(
-        "--exp", type=str, default="all", help="Experiment to run: all, 1, 2, 3, 4, 5"
-    )
-    parser.add_argument(
-        "--out",
-        type=str,
-        default="results/experiments_data.csv",
-        help="Output CSV path",
-    )
-    parser.add_argument(
-        "--anova-out",
-        type=str,
-        default="results/anova_results.csv",
-        help="ANOVA output CSV path",
-    )
-    parser.add_argument(
-        "--workers",
-        type=int,
-        default=os.cpu_count() or 1,
-        help="Number of parallel worker processes",
-    )
+    parser.add_argument("--reps", type=int, default=10, help="fixed number of replications per configuration")
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--exp", type=str, default="all")
+    parser.add_argument("--out", type=str, default="results/experiments_data.csv")
+    parser.add_argument("--anova-out", type=str, default="results/anova_results.csv")
+    parser.add_argument("--resid-out", type=str, default="results/anova_residuals.csv")
+    parser.add_argument("--workers", type=int, default=os.cpu_count() or 1)
     args = parser.parse_args()
 
     sim_fn = run_simulation
-
     all_rows = []
     anova_rows = []
+    resid_rows = []
     choice = args.exp.lower()
 
-    if choice in ("all", "1"):
-        all_rows.extend(run_exp1(sim_fn, args.reps, args.seed, args.workers))
-    if choice in ("all", "2"):
-        all_rows.extend(run_exp2(sim_fn, args.reps, args.seed, args.workers))
-    if choice in ("all", "3"):
-        all_rows.extend(run_exp3(sim_fn, args.reps, args.seed, args.workers))
-    if choice in ("all", "4"):
-        all_rows.extend(run_exp4(sim_fn, args.reps, args.seed, args.workers))
-    if choice in ("all", "5"):
-        rows_5, anova_rows = run_exp5(sim_fn, args.reps, args.seed, args.workers)
-        all_rows.extend(rows_5)
+    if choice in ("all", "1", "phase1"):
+        rows_1, anova_rows, resid_rows = run_phase1_factorial(
+            sim_fn, args.reps, args.seed, args.workers
+        )
+        all_rows.extend(rows_1)
+    if choice in ("all", "2", "phase2"):
+        all_rows.extend(
+            run_phase2_grid(
+                sim_fn, args.reps, args.seed, args.workers
+            )
+        )
+    if choice in ("all", "3", "sensitivity", "sens"):
+        all_rows.extend(
+            run_sensitivity(
+                sim_fn, args.reps, args.seed, args.workers
+            )
+        )
 
     save_csv(args.out, all_rows)
     if anova_rows:
         save_csv(args.anova_out, anova_rows)
+        save_csv(args.resid_out, resid_rows)
 
 
 if __name__ == "__main__":
