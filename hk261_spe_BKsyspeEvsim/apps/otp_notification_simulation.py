@@ -3,7 +3,6 @@
 #
 """
 Asynchronous OTP and Notification Queueing System Simulation.
-
 Implements five Logical Processes (IDs 0..4) built on BkSysLogicalProcess:
 - SourceLP (0): Poisson or deterministic arrivals, unique request IDs, n_arr/n_rej/n_exp
 - GatewayLP (1): M/M/1/K1 finite-capacity queue, admission/rejection, TTL scheduling, cancellation
@@ -14,6 +13,7 @@ Implements five Logical Processes (IDs 0..4) built on BkSysLogicalProcess:
 from __future__ import annotations
 
 import argparse
+import asyncio
 import logging
 import math
 import random
@@ -23,14 +23,22 @@ from enum import Enum
 from typing import Any, Deque, Dict, List, Optional
 
 from bkitevsim.core import (
+    BkSysCoLogicalProcess,
+    BkSysFuture,
     BkSysLogicalProcess,
     BkSysLogicalProcessState,
     Event,
     Simulation,
     SimulationOptions,
 )
+from bkitevsim.core.logical_coProcess import CANCELLED_ERROR
+from bkitevsim.dispatchers import SequentialEventDispatcher
 
 logger = logging.getLogger(__name__)
+
+# Owner loop for BkSysFuture objects. It is never run: DispatcherLP steps its coroutines by hand
+# inside the sequential dispatcher, so virtual time stays under the simulation engine.
+_FUTURE_LOOP = asyncio.new_event_loop()
 
 """Discrete events."""
 class OtpEventType(str, Enum):
@@ -102,35 +110,14 @@ class Req:
     deadline: Optional[float] = None
     t_end: Optional[float] = None
     in_flight_profile: bool = False
+    profile_fut: Optional[BkSysFuture] = None
     _station_enter_t: Optional[float] = None
 
     @property
     def is_alive(self) -> bool:
         return self.state == RequestState.ALIVE
 
-"""Future representing an asynchronous ProfileStore query for a Req."""
-class ProfileLookupFuture:
-
-    def __init__(self, req: Req):
-        self.req = req
-        self.done: bool = False
-        self.cancelled: bool = False
-        self.result: Optional[Dict[str, Any]] = None
-
-    def resolve(self, profile: Dict[str, Any]) -> bool:
-        if self.done or self.cancelled:
-            return False
-        self.result = profile
-        self.done = True
-        return True
-
-    def cancel(self) -> bool:
-        if self.done or self.cancelled:
-            return False
-        self.cancelled = True
-        return True
-
-    """Per-station queueing statistics via the post-warmup measurement."""
+"""Per-station queueing statistics via the post-warmup measurement."""
 @dataclass
 class StationStats:
 
@@ -207,13 +194,15 @@ class _BaseOtpLP(BkSysLogicalProcess):
             st.last_area_t = now
             st.initialized_at_warmup = True
             return
-        if now > st.last_area_t and now >= self.cfg.warmup:
+        if now >= self.cfg.warmup:
             start = max(st.last_area_t, self.cfg.warmup)
-            if now > start:
-                st.area_n += n_in_station * (now - start)
+            stop = min(now, self.cfg.end)  # the drain phase after end is not part of the window
+            if stop > start:
+                st.area_n += n_in_station * (stop - start)
         st.last_area_t = now
 
     def _add_busy(self, st: StationStats, start_t: float, end_t: float) -> None:
+        end_t = min(end_t, self.cfg.end)  # clip the drain phase, as in _accumulate_area
         if end_t <= start_t:
             return
         if end_t <= self.cfg.warmup:
@@ -519,8 +508,13 @@ class _DispatchItem:
     req: Req
     pass_num: int
 
-"""LP 2: Station 2 M/M/c2 shared queue, first/second pass, Future & immediate worker release."""
-class DispatcherLP(_BaseOtpLP):
+"""LP 2: Station 2 M/M/c2 shared queue, first/second pass, Future & immediate worker release.
+
+On a cache miss the first pass creates a BkSysFuture, sends PROFILE_QUERY, releases the worker
+and suspends a coroutine on `await future`. ProfileStoreLP calls set_result (or cancel on
+expiry); the coroutine then resumes and queues the second pass.
+"""
+class DispatcherLP(_BaseOtpLP, BkSysCoLogicalProcess):
 
     def __init__(
         self,
@@ -535,7 +529,7 @@ class DispatcherLP(_BaseOtpLP):
         self.delivery_id = delivery_id
         self.queue: Deque[_DispatchItem] = deque()
         self.busy_workers: Dict[int, tuple[Req, int, float]] = {}
-        self.futures: Dict[int, ProfileLookupFuture] = {}
+        self._waiting: Dict[int, Any] = {}  # rid -> coroutine suspended on req.profile_fut
         self.stats = StationStats()
 
     @property
@@ -554,9 +548,27 @@ class DispatcherLP(_BaseOtpLP):
     def cancel_request(self, req: Req, now: float) -> None:
         self._accumulate_area(self.stats, self._n_in_station, now)
         self.queue = deque(item for item in self.queue if item.req is not req)
-        fut = self.futures.get(req.rid)
-        if fut is not None:
-            fut.cancel()
+        if req.profile_fut is not None:
+            req.profile_fut.cancel()  # no-op if the store already resolved it
+        self.resume_profile_wait(req)
+
+    async def _await_profile(self, req: Req) -> None:
+        try:
+            await req.profile_fut
+        except CANCELLED_ERROR:
+            return  # request expired while the query was at Station 3
+        if req.is_alive:
+            self._enqueue_or_start(req, pass_num=2, now=self.local_virt_time)
+
+    def resume_profile_wait(self, req: Req) -> None:
+        """Step the coroutine awaiting req.profile_fut once it is resolved or cancelled."""
+        coro = self._waiting.pop(req.rid, None)
+        if coro is None:
+            return
+        try:
+            coro.send(None)
+        except StopIteration:
+            pass
 
     def _enqueue_or_start(self, req: Req, pass_num: int, now: float) -> None:
         req.loc = self.lp_id
@@ -630,7 +642,10 @@ class DispatcherLP(_BaseOtpLP):
         req.query_count += 1
         req.in_flight_profile = True
         req.loc = self.profile_id
-        self.futures[req.rid] = ProfileLookupFuture(req)
+        req.profile_fut = BkSysFuture(loop=_FUTURE_LOOP)
+        coro = self._await_profile(req)
+        coro.send(None)  # run up to `await req.profile_fut`
+        self._waiting[req.rid] = coro
         self.send_event(
             Event(
                 timestamp=now,
@@ -682,18 +697,10 @@ class DispatcherLP(_BaseOtpLP):
             self._release_worker(w_idx, now)
 
         elif etype == OtpEventType.PROFILE_QUERY_DONE.value:
+            # wake-up: ProfileStoreLP has already called set_result on req.profile_fut
             req = event.payload["req"]
-            profile = event.payload.get("profile", {})
             req.in_flight_profile = False
-            fut = self.futures.get(req.rid)
-            if not req.is_alive:
-                if fut is not None:
-                    fut.cancel()
-                return
-            if fut is not None:
-                fut.resolve(profile)
-            req.loc = self.lp_id
-            self._enqueue_or_start(req, pass_num=2, now=now)
+            self.resume_profile_wait(req)
 
         elif etype == OtpEventType.DISPATCH_SECOND_DONE.value:
             req = event.payload["req"]
@@ -750,6 +757,9 @@ class ProfileStoreLP(_BaseOtpLP):
     def cancel_request(self, req: Req, now: float) -> None:
         self._accumulate_area(self.stats, self._n_in_station, now)
         self.queue = deque(r for r in self.queue if r is not req)
+        # expiry at Station 3: cancel the pending lookup and wake the awaiting dispatcher coroutine
+        if req.profile_fut is not None and req.profile_fut.cancel() and self.sim is not None:
+            self.sim.get_lp(self.dispatcher_id).resume_profile_wait(req)
 
     def _start_conn(self, conn_idx: int, req: Req, now: float) -> None:
         self.busy_conns[conn_idx] = (req, now)
@@ -803,13 +813,14 @@ class ProfileStoreLP(_BaseOtpLP):
             if req.is_alive:
                 self._record_sojourn(self.stats, req, now)
                 req.loc = self.dispatcher_id
+                req.profile_fut.set_result({"rid": req.rid, "ok": True})
                 self.send_event(
                     Event(
                         timestamp=now,
                         sender_id=self.lp_id,
                         receiver_id=self.dispatcher_id,
                         event_type=OtpEventType.PROFILE_QUERY_DONE.value,
-                        payload={"req": req, "profile": {"rid": req.rid, "ok": True}},
+                        payload={"req": req},
                     )
                 )
 
@@ -979,8 +990,11 @@ def run_network(cfg: Optional[NetworkConfig] = None) -> Dict[str, Any]:
     obs_w = max(0.0, config.end - config.warmup)
     bucket_w = max(1e-6, config.end / 1000.0) if config.end > 0 else 1.0
 
+    # No arrivals after `end`; run on until end + tau_dl so every accepted request of the window
+    # is either done or expired (then Psucc = (1 - Ploss)(1 - Pexp) holds exactly).
+    sim_end = config.end + (config.tau_dl if config.use_ttl else 0.0)
     opts = SimulationOptions(
-        end_time=config.end,
+        end_time=sim_end,
         dispatcher="sequential",
         bucket_width=bucket_w,
     )
@@ -1007,6 +1021,9 @@ def run_network(cfg: Optional[NetworkConfig] = None) -> Dict[str, Any]:
     for lp in lps:
         lp.sim = sim
 
+    # DispatcherLP is a BkSysCoLogicalProcess, which would make Simulation pick BkSysCoEventLoop;
+    # keep the sequential dispatcher because the other LPs are plain event handlers.
+    sim.dispatcher = SequentialEventDispatcher(end_time=sim_end, bucket_width=bucket_w)
     sim.run()
 
     s_src = src.get_statistics()
